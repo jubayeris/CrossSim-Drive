@@ -1,0 +1,18 @@
+name: remote_linux
+description: "Ubuntu 24.04 CPU-only remote development, automated testing, and headless MetaDrive."
+hardware:
+  device: cpu
+  num_workers: 2
+  headless: true
+simulator:
+  backend: metadrive
+  use_render: false
+  max_steps: 200
+  extra:
+    image_observation: false
+    num_scenarios: 1
+    traffic_density: 0.1
+log_level: INFO
+log_dir: logs
+output_dir: outputs/remote_linux
+seed: 42

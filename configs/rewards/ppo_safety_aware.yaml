@@ -1,0 +1,20 @@
+name: ppo_safety_aware
+description: "Safety-aware PPO reward adding TTC shaping, stronger collision/off-road/following penalties, and smoothness weight."
+progress_weight: 1.0
+route_completion_bonus: 5.0
+speed_target_m_s: 7.5
+speed_maintenance_weight: 0.04
+lane_keeping_weight: 0.08
+collision_penalty: -20.0
+off_road_penalty: -15.0
+unsafe_following_distance_m: 10.0
+unsafe_following_penalty: -0.3
+ttc_warning_s: 3.5
+ttc_penalty_weight: 0.35
+excessive_brake_threshold: -0.65
+excessive_brake_penalty: -0.03
+excessive_accel_threshold: 0.80
+excessive_accel_penalty: -0.02
+steering_smoothness_weight: -0.05
+arrival_reward: 25.0
+use_simulator_reward_progress: true

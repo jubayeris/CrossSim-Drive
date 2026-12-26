@@ -1,0 +1,40 @@
+experiment_name: ppo_metadrive_baseline
+algorithm: PPO
+policy: MlpPolicy
+reward_config: configs/rewards/ppo_default.yaml
+
+# Strictly disjoint seed splits (zero leakage between train, val, and test)
+env:
+  train_start_seed: 100
+  train_num_scenarios: 50
+  val_seeds: [200, 201, 202, 203, 204]
+  test_seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  traffic_density: 0.10
+  horizon: 800
+  num_envs: 1
+  use_render: false
+
+# Starting PPO hyperparameters (not claimed optimal)
+hyperparameters:
+  learning_rate: 0.0003
+  n_steps: 1024
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_kwargs:
+    net_arch:
+      pi: [128, 128]
+      vf: [128, 128]
+
+training:
+  seed: 42
+  total_timesteps: 100000
+  checkpoint_freq: 10000
+  val_eval_freq: 10000
+  device: auto
+  output_root: experiments/ppo_runs

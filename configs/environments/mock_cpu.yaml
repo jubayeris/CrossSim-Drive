@@ -1,0 +1,17 @@
+name: remote_linux
+description: "Lightweight CPU-only mock simulator profile for fast tests and CI."
+hardware:
+  device: cpu
+  num_workers: 1
+  headless: true
+simulator:
+  backend: mock
+  use_render: false
+  max_steps: 50
+  extra:
+    obs_dim: 8
+    act_dim: 2
+log_level: INFO
+log_dir: logs
+output_dir: outputs/mock_cpu
+seed: 42

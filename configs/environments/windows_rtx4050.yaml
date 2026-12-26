@@ -1,0 +1,19 @@
+name: windows_rtx4050
+description: "Local Windows RTX 4050 GPU development, visual rendering, and CARLA testing."
+hardware:
+  device: auto
+  num_workers: 4
+  headless: false
+simulator:
+  backend: carla
+  use_render: true
+  max_steps: 1000
+  host: 127.0.0.1
+  port: 2000
+  extra:
+    town: Town01
+    synchronous_mode: true
+log_level: INFO
+log_dir: logs
+output_dir: outputs/windows_rtx4050
+seed: 42

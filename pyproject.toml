@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "opendrivelab"
+version = "0.1.0"
+description = "OpenDriveLab: Reproducible autonomous driving simulation, RL, and evaluation framework."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "MIT" }
+authors = [{ name = "OpenDriveLab Maintainers" }]
+dependencies = [
+    "numpy>=1.26.0,<3.0.0",
+    "pydantic>=2.7.0,<3.0.0",
+    "pydantic-settings>=2.2.0,<3.0.0",
+    "pyyaml>=6.0.1,<7.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0,<9.0.0",
+    "pytest-cov>=5.0.0,<7.0.0",
+    "ruff>=0.6.0,<1.0.0",
+    "mypy>=1.10.0,<2.0.0",
+    "types-PyYAML>=6.0.12.20240311",
+]
+metadrive = [
+    "metadrive-simulator>=0.4.2",
+]
+rl = [
+    "gymnasium>=0.29.0",
+    "torch>=2.2.0",
+    "stable-baselines3>=2.3.0",
+    "tensorboard>=2.16.0",
+]
+carla = [
+    # CARLA Python API is installed separately to match the target CARLA server version
+    # (e.g., Windows RTX 4050 or dedicated GPU instance).
+]
+
+[project.scripts]
+opendrivelab-diag = "opendrivelab.core.diagnostics:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/opendrivelab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"
+markers = [
+    "metadrive: tests requiring metadrive-simulator installed",
+    "rl: tests requiring torch and stable-baselines3 installed",
+    "gpu: tests requiring a CUDA-capable GPU",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+warn_unused_configs = true
+mypy_path = "src"
+packages = ["opendrivelab"]
+
+[[tool.mypy.overrides]]
+module = [
+    "metadrive",
+    "metadrive.*",
+    "carla",
+    "carla.*",
+    "torch",
+    "torch.*",
+    "gymnasium",
+    "gymnasium.*",
+    "stable_baselines3",
+    "stable_baselines3.*",
+    "tensorboard",
+    "tensorboard.*",
+]
+ignore_missing_imports = true

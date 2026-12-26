@@ -1,0 +1,13 @@
+experiment_name: mock_baseline
+description: "Fast deterministic CPU smoke experiment using MockSimulatorAdapter."
+environment_profile: configs/environments/mock_cpu.yaml
+agent:
+  type: random
+  seed: 42
+evaluation:
+  num_episodes: 3
+  max_steps_per_episode: 30
+  base_seed: 42
+  record_steps: false
+output_root: experiments/runs
+notes: "Verifies artifact pipeline without simulator overhead."

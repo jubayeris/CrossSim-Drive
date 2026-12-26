@@ -1,0 +1,31 @@
+experiment_name: metadrive_rule_based
+description: "Headless MetaDrive CPU evaluation of RuleBasedPIDAgent."
+environment_profile: configs/environments/remote_linux.yaml
+simulator_override:
+  num_scenarios: 10
+  start_seed: 0
+  traffic_density: 0.1
+agent:
+  type: rule_based_pid
+  seed: 42
+  params:
+    steer_kp: 2.0
+    steer_ki: 0.0
+    steer_kd: 0.4
+    heading_weight: 1.5
+    target_speed_norm: 0.30
+    speed_kp: 2.5
+    speed_ki: 0.05
+    speed_kd: 0.1
+    enable_lidar_braking: true
+    front_arc_beams_half_width: 10
+    obstacle_slow_threshold: 0.35
+    obstacle_stop_threshold: 0.18
+    emergency_brake_action: -0.8
+evaluation:
+  num_episodes: 3
+  max_steps_per_episode: 150
+  base_seed: 0
+  record_steps: false
+output_root: experiments/runs
+notes: "Rule-based PID lane-following baseline with conditional 240-beam LiDAR braking."

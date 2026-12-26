@@ -1,0 +1,79 @@
+# Changelog
+
+All notable changes to OpenDriveLab will be documented in this file.
+
+## [0.7.0] - 2026-12-26
+
+### Added (Phase 4B Reward Fix & Dynamic Evaluator + Phase 4C-Prep CARLA Adapter)
+- Added `configs/rewards/ppo_safety_balanced.yaml` equalizing `collision_penalty == off_road_penalty == -20.0` with stronger lane-keeping/progress rewards; documented rationale in `docs/reward_design.md`.
+- Added `src/opendrivelab/scenarios/ppo_scenario_eval.py` and `--scenarios` CLI flag to `scripts/eval_ppo.py` (`cut_in_v2`, `lane_merge_v2`, `sudden_obstacle`), backwards-compatible with existing flags.
+- Ran 20,000-step CPU sanity training (`ppo_safety_balanced.yaml`, `134.9 s`) and `d=0.10` (`n=5`) + dynamic scenario evaluation (`eval_p4b_balanced_sanity_d010`).
+- Added mock-tested Gymnasium CARLA adapter `src/opendrivelab/adapters/carla_adapter.py` matching MetaDrive's exact 36-dim obs layout and `[-1, 1]^2` action bounds, plus `docs/domain_gap_matrix.md`.
+- Added `tests/test_eval_scenarios.py` and `tests/test_carla_adapter.py` (61/61 total tests passing; Ruff 0 errors; Mypy 0 issues across 36 source files).
+- Updated `notebooks/03_ppo_full_training.ipynb` and `notebooks/04_ppo_evaluation.ipynb`; validated all 6 notebooks as nbformat v4.5 JSON.
+- Added combined summary report `docs/phase4b_4c_report.md`.
+
+## [0.6.0] - 2026-12-26
+
+### Added (Phase 4A PPO Reward Ablation & Scaled Evaluation)
+- Trained two 50,000-timestep CPU PPO runs on identical disjoint splits (`train 100..149`, `val 200..204`): `ppo_default` (`375.4 s`) and `ppo_safety_aware` (`359.1 s`) using single-thread BLAS (`OMP_NUM_THREADS=1`).
+- Evaluated both `best_model.zip` checkpoints against all 3 baselines on `20` unseen seeds (`0..19`), `max_steps=800`, across densities `0.05`, `0.10`, and `0.20` (`480` total episodes).
+- Documented full results, Holm-Bonferroni statistics, and reward-hacking diagnosis (off-road shortcut) in `docs/phase4a_metadrive_results.md`.
+
+## [0.5.0] - 2026-12-25
+
+### Added (Phase 3 PPO Reinforcement Learning Pipeline)
+- Added optional `[rl]` extra (`gymnasium`, `torch`, `stable-baselines3`, `tensorboard`) to `pyproject.toml`.
+- Added `src/opendrivelab/rl/` (`env.py`, `rewards.py`, `ppo_agent.py`, `callbacks.py`, `trainer.py`) with 36-dim validated observation vector, explicit `ttc_valid_flag`, modular reward component logging, disjoint train/val/test seeds, TensorBoard, checkpointing, and single-engine MetaDrive lifecycle handling.
+- Added `configs/agents/ppo.yaml`, `configs/rewards/ppo_default.yaml`, and `configs/rewards/ppo_safety_aware.yaml`.
+- Added `scripts/train_ppo.py` and `scripts/eval_ppo.py` CLIs.
+- Created and statically validated 6 Google Colab notebooks under `notebooks/` (not runtime-executed on Colab).
+- Added `tests/test_phase3_ppo.py` (51/51 total tests passing).
+- Added docs: `ppo_architecture.md`, `ppo_training_guide.md`, `ppo_evaluation.md`, `generalization_protocol.md`, and `reward_design.md`.
+- Executed 2,048-timestep CPU smoke training and 5-seed unseen evaluation against all 3 baselines.
+
+## [0.4.0] - 2026-12-25
+
+### Added (Phase 2.7 Independent Safety Audit & Experimental Strengthening)
+- Added `compute_crossing_cpa` in `src/opendrivelab/tracking/object_tracker.py` to distinguish 2D constant-velocity crossing CPA from 1D longitudinal TTC and Time Headway.
+- Fixed `emergency_brake_count` double-counting bug inside `SafetyAwarePIDAgent.act()`.
+- Added `src/opendrivelab/scenarios/phase2_7_scenarios.py` (`cut_in_v2`, `lane_merge_v2`, and `evaluate_scenario_validity`) while keeping `dynamic_scenarios.py` untouched.
+- Added `tests/test_phase2_7_audit.py` (all 9 TTC math validation cases, CPA, and scenario validity).
+- Added `scripts/validate_phase2_7.py` with incremental slice checkpointing and parallel per-density execution.
+- Completed 30-seed × 3-density × 3-agent paired benchmark (270 episodes) under `experiments/validation/phase2_7_20261225T203409Z_80c2f3/`.
+- Preserved all Phase 2.5 and Phase 2.6 artifacts and negative findings.
+
+## [0.3.0] - 2026-12-25
+
+### Added (Phase 2.6 Safety-Aware Driving & Research Validation)
+- Added `src/opendrivelab/tracking/object_tracker.py` (`MetaDriveObjectTracker`, `TrackedObject`, `EgoState`, `compute_object_ttc`, `compute_time_headway`).
+- Added `src/opendrivelab/agents/safety_aware_agent.py` (`SafetyAwarePIDAgent`, `SafetyAwarePIDConfig`) while preserving `RuleBasedPIDAgent` unchanged.
+- Added `src/opendrivelab/scenarios/dynamic_scenarios.py` with 6 deterministic dynamic safety scenarios.
+- Extended `src/opendrivelab/evaluation/safety_stats.py` with `wilson_ci_95`, `mcnemar_exact_test`, and `holm_bonferroni_adjust`.
+- Added `scripts/validate_phase2_6.py`, `tests/test_phase2_6_tracking_safety.py`, and `docs/safety_validation.md`.
+- Verified traffic-density spawning across `0.05`, `0.10`, and `0.20` and generated full artifacts under `experiments/validation/phase2_6_20261225T202404Z_9d741c/`.
+
+## [0.2.0] - 2026-12-25
+
+### Added (Phase 2 Reproducible Experiments & Driving Baselines)
+- Extended `core/schemas.py` with `AgentConfig`, `EvaluationConfig`, `ExperimentConfig`, `EpisodeMetrics`, `AggregateMetric`, `ExperimentSummary`, `BenchmarkEntry`, and `BenchmarkReport`.
+- Added `evaluation/metrics.py` with `EpisodeEventTracker`, `determine_termination_reason`, `aggregate_values`, and `build_experiment_summary` (missing metrics stay `None`, never fabricated as zero).
+- Added `agents/rule_based_agent.py` with `PIDController`, `RuleBasedPIDConfig`, and `RuleBasedPIDAgent` (lane-following, speed PID, conditional 240-beam LiDAR braking, honest capability reporting, safe fallback).
+- Added `experiments/runner.py` (`ExperimentRunner`) with atomic writes to `experiments/runs/<experiment_id>/` (`config.yaml`, `results.json`, `episodes.csv`, `summary.json`, `run.log`) and error-safe persistence.
+- Added `experiments/benchmark.py` for fair side-by-side agent comparisons on identical seeds and simulator configs.
+- Added CLIs: `scripts/run_experiment.py` and `scripts/run_benchmark.py`.
+- Added configs: `mock_cpu.yaml`, `mock_baseline.yaml`, `metadrive_rule_based.yaml`, `metadrive_benchmark.yaml`, and updated `metadrive_baseline.yaml`.
+- Added tests for rule-based agent, metrics, runner, benchmark, and `@pytest.mark.metadrive` integration.
+- Added docs: `docs/experiments.md`, `docs/evaluation.md`, and `docs/baseline_agents.md`.
+
+## [0.1.0] - 2026-12-25
+
+### Added (Phase 1 Foundation)
+- Independent repository structure under `/home/antigravity/OpenDriveLab`.
+- Lightweight `pyproject.toml` with core dependencies and optional `dev`, `metadrive`, and `carla` extras.
+- Independent YAML environment profiles for `remote_linux`, `colab`, and `windows_rtx4050`.
+- Core modules: `config.py`, `logging.py`, `diagnostics.py`, `schemas.py`.
+- Simulator contracts and adapters: `BaseSimulatorAdapter`, `MockSimulatorAdapter`, `MetaDriveAdapter`, and `CarlaAdapter` (contract + config).
+- Agent contract and baseline: `BaseAgent` and `RandomAgent`.
+- Pytest unit test suite, Ruff/Mypy configuration, and GitHub Actions CPU CI workflow.
+- Documentation: `README.md`, `TASK_STATE.md`, `docs/architecture.md`, `docs/installation.md`, and `docs/research_methodology.md`.

@@ -1,0 +1,20 @@
+name: ppo_safety_balanced
+description: "Balanced safety-aware PPO reward equalizing collision and off-road penalties (-20.0) with stronger lane-keeping and progress incentives to eliminate off-road shortcutting."
+progress_weight: 1.5
+route_completion_bonus: 8.0
+speed_target_m_s: 7.5
+speed_maintenance_weight: 0.08
+lane_keeping_weight: 0.25
+collision_penalty: -20.0
+off_road_penalty: -20.0
+unsafe_following_distance_m: 10.0
+unsafe_following_penalty: -0.10
+ttc_warning_s: 3.0
+ttc_penalty_weight: 0.12
+excessive_brake_threshold: -0.65
+excessive_brake_penalty: -0.02
+excessive_accel_threshold: 0.80
+excessive_accel_penalty: -0.015
+steering_smoothness_weight: -0.04
+arrival_reward: 30.0
+use_simulator_reward_progress: true

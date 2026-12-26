@@ -1,0 +1,17 @@
+experiment_name: metadrive_baseline
+description: "Headless MetaDrive CPU baseline using seeded RandomAgent."
+environment_profile: configs/environments/remote_linux.yaml
+simulator_override:
+  num_scenarios: 10
+  start_seed: 0
+  traffic_density: 0.1
+agent:
+  type: random
+  seed: 42
+evaluation:
+  num_episodes: 3
+  max_steps_per_episode: 150
+  base_seed: 0
+  record_steps: false
+output_root: experiments/runs
+notes: "Baseline random policy for fair comparison against RuleBasedPIDAgent."
