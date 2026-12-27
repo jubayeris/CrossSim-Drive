@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-26 (Phase 4B & 4C-Prep)
+Last updated: 2026-12-26 (Phase 4 Colab Results, BC+PPO Warm-Start & CARLA Transfer Runner)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -102,6 +102,16 @@ Last updated: 2026-12-26 (Phase 4B & 4C-Prep)
 | Colab notebooks `03` & `04` updated | Statically validated | All 6/6 valid nbformat v4.5 JSON (not runtime-executed on Colab) |
 | Ruff, Mypy, full Pytest | Tested | Ruff 0 errors, Mypy 0 issues (36 files), **61/61 passed** |
 
+## Phase 4 — 300k Colab GPU Results, BC+PPO Warm-Start & CARLA Transfer Runner
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| 300k-step Colab GPU run (`ppo_safety_balanced.yaml`) documented | Complete | `docs/phase4_colab_results.md` (`ppo_metadrive_baseline_20261226T160636Z_785970`, `2,621.29 s` CUDA; eliminated off-road shortcut, boosted reward `+26%` to `+142%`, shifted bottleneck to collisions `38/60` & `3/3` dynamic scenarios) |
+| Behavior Cloning warm-start + PPO (`src/opendrivelab/rl/bc.py`) | Complete & Tested | Disjoint `100..149` seed enforcement, MSE Adam pretraining, exact SB3 `ActorCriticPolicy` weight transfer (`max_diff = 1.19e-7`) |
+| BC+PPO CLIs (`scripts/collect_expert_demos.py`, `scripts/train_bc_ppo.py`) | Complete & Smoke-tested | CPU smoke run `bc_ppo_metadrive_20261226T172324Z_766fbc` (`5` eps / `1,000` steps -> `3` BC epochs `val_mse=0.002671` -> `2,048` PPO steps in `31.08 s`; val `mean_reward=199.67`, `collision_rate=0.0`, `off_road_rate=0.20`) |
+| CARLA transfer evaluator (`scripts/eval_carla_transfer.py` + `carla_transfer_backends.py`) | Mock-tested (live ready) | Matches `eval_ppo.py` JSON/CSV schema; `--mock` verified on BC+PPO smoke ckpt (`rew=84.74` vs random `20.21`); unreachable live server fails fast cleanly |
+| Colab Notebook 07 (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`) | Statically validated | All 7/7 notebooks valid `nbformat v4` JSON (not runtime-executed on this CPU VM) |
+| Unit tests (`tests/test_bc_pipeline.py`, `tests/test_carla_transfer_cli.py`), Ruff, Mypy | Tested | Ruff 0 errors, Mypy 0 issues (38 files), **67/67 passed** |
+
 ## Upcoming Phases (Not Started)
-- **Colab GPU Training (200k–500k steps)**: Run `notebooks/03_ppo_full_training.ipynb` with `ppo_safety_balanced.yaml` and compare against Phase 4A runs.
-- **Phase 4C Live CARLA Transfer**: Connect `CarlaGymAdapter` to a live CARLA server on Windows RTX 4050 / GPU cloud instance.
+- **Full Colab GPU BC+PPO Run**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps) on Google Colab GPU and evaluate on unseen seeds `0..19` + dynamic scenarios.
+- **Live CARLA Server Transfer**: Execute `scripts/eval_carla_transfer.py` (without `--mock`) against a live `CarlaUE4` server on Windows RTX 4050 or a GPU cloud workstation.

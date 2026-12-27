@@ -36,7 +36,10 @@ uv pip install -e ".[dev,metadrive]"
 .venv/bin/python -u scripts/validate_phase2_6.py --num-seeds 10 --max-steps 800
 .venv/bin/python -u scripts/validate_phase2_7.py --num-seeds 30 --max-steps 800
 .venv/bin/python scripts/train_ppo.py --config configs/agents/ppo.yaml --total-timesteps 2048
+.venv/bin/python scripts/collect_expert_demos.py --num-episodes 5 --max-steps 200
+.venv/bin/python scripts/train_bc_ppo.py --config configs/agents/ppo.yaml --reward-config configs/rewards/ppo_safety_balanced.yaml --expert-episodes 5 --expert-max-steps 200 --bc-epochs 3 --ppo-timesteps 2048
 .venv/bin/python scripts/eval_ppo.py --checkpoint experiments/ppo_runs/<run_id>/checkpoints/best_model.zip --num-seeds 5 --max-steps 400 --scenarios cut_in_v2 lane_merge_v2 sudden_obstacle
+.venv/bin/python scripts/eval_carla_transfer.py --checkpoint experiments/ppo_runs/<run_id>/checkpoints/best_model.zip --mock --num-seeds 5 --max-steps 200
 ```
 
 ## Documentation
@@ -54,6 +57,7 @@ uv pip install -e ".[dev,metadrive]"
 - [Reward Design](docs/reward_design.md)
 - [Phase 4A MetaDrive Results](docs/phase4a_metadrive_results.md)
 - [Phase 4B & 4C-Prep Report](docs/phase4b_4c_report.md)
+- [Phase 4 300k Colab GPU Results](docs/phase4_colab_results.md)
 - [CARLA Domain Gap Matrix](docs/domain_gap_matrix.md)
 - [Research Methodology](docs/research_methodology.md)
 - [Task State](TASK_STATE.md)

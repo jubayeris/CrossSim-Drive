@@ -28,10 +28,13 @@ checkpoints/
 experiments/runs/
 experiments/validation/
 experiments/ppo_runs/
+experiments/bc_data/
+experiments/carla_eval/
 *.log
 *.zip
 *.pt
 *.pth
+*.npz
 events.out.tfevents.*
 
 # OS / IDE

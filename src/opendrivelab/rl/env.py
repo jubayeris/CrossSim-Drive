@@ -145,7 +145,18 @@ class MetaDriveGymEnv(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
         self._episode_reward: float = 0.0
         self._episode_steps: int = 0
         self._active_traffic_spawned: int | None = None
+        self._last_raw_obs: NDArray[np.float32] | None = None
         self._last_tracked: list[TrackedObject] = []
+
+    @property
+    def last_raw_obs(self) -> NDArray[np.float32] | None:
+        """Most recent raw 259-dim MetaDrive observation (read-only copy)."""
+        return None if self._last_raw_obs is None else self._last_raw_obs.copy()
+
+    @property
+    def last_tracked_objects(self) -> list[TrackedObject]:
+        """Most recent ground-truth tracked nearby objects (shallow copy)."""
+        return list(self._last_tracked)
 
     def _corridor_metrics(
         self, tracked: list[TrackedObject]
@@ -181,6 +192,7 @@ class MetaDriveGymEnv(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
                 else start_seed + (int(seed) % num_scenarios)
             )
         raw_obs, reset_info = self._env.reset(seed=env_seed)
+        self._last_raw_obs = np.asarray(raw_obs, dtype=np.float32)
         self._event_tracker = EpisodeEventTracker()
         self._event_tracker.observe(reset_info)
         self._reward_acc.reset()
@@ -206,6 +218,7 @@ class MetaDriveGymEnv(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
     ) -> tuple[NDArray[np.float32], float, bool, bool, dict[str, Any]]:
         clipped_action = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
         raw_obs, base_reward, terminated, truncated, raw_info = self._env.step(clipped_action)
+        self._last_raw_obs = np.asarray(raw_obs, dtype=np.float32)
         self._event_tracker.observe(raw_info)
 
         _ego, tracked = self._obj_tracker.track_objects(self._env)

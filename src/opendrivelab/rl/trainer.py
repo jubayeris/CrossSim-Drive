@@ -119,6 +119,8 @@ def train_ppo_run(
                 env=train_env,
                 device=config.training.device,
             )
+            if agent.model is not None and not getattr(agent.model, "tensorboard_log", None):
+                agent.model.tensorboard_log = str(tb_dir)
             reset_ts = False
         else:
             agent = PPOAgent(config=config)

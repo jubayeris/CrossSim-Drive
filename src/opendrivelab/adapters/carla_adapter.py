@@ -329,6 +329,18 @@ class CarlaGymAdapter(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
         )
         self._last_frame: CarlaSensorFrame | None = None
 
+    @property
+    def last_frame(self) -> CarlaSensorFrame | None:
+        """Most recent CarlaSensorFrame received from reset() or step()."""
+        return self._last_frame
+
+    @property
+    def last_tracked_objects(self) -> list[TrackedObject]:
+        """Right-handed TrackedObject list computed from the most recent sensor frame."""
+        if self._last_frame is None:
+            return []
+        return _extract_tracked_obstacles(self._last_frame)
+
     def _require_backend(self) -> CarlaBackendProtocol:
         if self._backend is None:
             raise RuntimeError(

@@ -2,6 +2,17 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.8.0] - 2026-12-26
+
+### Added (Phase 4 Colab Results, Behavior Cloning Warm-Start + PPO, & CARLA Transfer Runner)
+- Added `docs/phase4_colab_results.md` locking verified metrics from the 300,000-step Google Colab CUDA run (`ppo_metadrive_baseline_20261226T160636Z_785970`, `eval_20261226T170452Z_a77b5c`).
+- Added `src/opendrivelab/rl/bc.py` implementing disjoint-seed (`100..149`) `SafetyAwarePIDAgent` rollout collection, supervised Behavior Cloning (`BCActorNetwork`), and exact weight transfer into Stable-Baselines3 `PPO` (`ActorCriticPolicy`).
+- Added `scripts/collect_expert_demos.py` and `scripts/train_bc_ppo.py`; verified end-to-end local CPU smoke test (`5` expert episodes -> `3` BC epochs -> `2,048` PPO steps).
+- Added `src/opendrivelab/adapters/carla_transfer_backends.py` (`MockCarlaTransferBackend`, `LiveCarlaBackend`, `CarlaConnectionError`) and `scripts/eval_carla_transfer.py` outputting the exact JSON/CSV schema of `eval_ppo.py`.
+- Added `notebooks/07_bc_ppo_and_carla_transfer.ipynb` (all 7 notebooks statically validated as nbformat v4.5 JSON).
+- Added `tests/test_bc_pipeline.py` and `tests/test_carla_transfer_cli.py` (67/67 total tests passing; Ruff 0 errors; Mypy 0 issues across 38 source files).
+- Updated `.gitignore` to exclude `experiments/bc_data/`, `experiments/carla_eval/`, and `*.npz`.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added (Phase 4B Reward Fix & Dynamic Evaluator + Phase 4C-Prep CARLA Adapter)
