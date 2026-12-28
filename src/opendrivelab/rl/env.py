@@ -3,12 +3,27 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import gymnasium as gym
 import numpy as np
-from gymnasium import spaces
 from numpy.typing import NDArray
+
+if TYPE_CHECKING:
+    import gymnasium as gym
+    from gymnasium import spaces
+
+    class _GymEnvBase(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
+        pass
+else:
+    try:
+        import gymnasium as gym
+        from gymnasium import spaces
+
+        _GymEnvBase = gym.Env
+    except ImportError:  # pragma: no cover
+        gym = None
+        spaces = None
+        _GymEnvBase = object
 
 from opendrivelab.evaluation.metrics import EpisodeEventTracker
 from opendrivelab.evaluation.safety_stats import compute_action_smoothness
@@ -96,16 +111,21 @@ def extract_compact_observation(
     return vec.astype(np.float32)
 
 
-class MetaDriveGymEnv(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
+class MetaDriveGymEnv(_GymEnvBase):
     """Gymnasium environment wrapping MetaDrive 0.5.0 with compact obs and modular rewards."""
 
-    metadata = {"render_modes": []}
+    metadata: dict[str, Any] = {"render_modes": []}
 
     def __init__(
         self,
         env_config: dict[str, Any] | None = None,
         reward_config: RewardConfig | None = None,
     ) -> None:
+        if gym is None or spaces is None:
+            raise ImportError(
+                "gymnasium is required for MetaDriveGymEnv. "
+                "Install with: uv pip install -e '.[rl]'"
+            )
         super().__init__()
         from metadrive import MetaDriveEnv
 

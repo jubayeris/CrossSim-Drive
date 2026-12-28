@@ -91,7 +91,7 @@ class BCTrainResult:
 class CompactSpaceDummyEnv(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
     """Zero-overhead Gymnasium stub matching MetaDriveGymEnv spaces for model init."""
 
-    metadata = {"render_modes": []}
+    metadata: dict[str, Any] = {"render_modes": []}
 
     def __init__(self) -> None:
         super().__init__()

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from metadrive import MetaDriveEnv
 
 from opendrivelab.agents.random_agent import RandomAgent
 from opendrivelab.agents.rule_based_agent import RuleBasedPIDAgent
@@ -57,6 +56,8 @@ def evaluate_agent_on_density(
     seeds: list[int],
     max_steps: int,
 ) -> list[dict[str, Any]]:
+    from metadrive import MetaDriveEnv
+
     env = MetaDriveEnv(
         {
             "use_render": False,

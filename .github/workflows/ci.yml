@@ -31,8 +31,14 @@ jobs:
       - name: Run Ruff lint
         run: .venv/bin/ruff check src tests scripts
 
-      - name: Run Mypy type check
+      - name: Run Mypy type check (core + dev)
         run: .venv/bin/mypy src
 
-      - name: Run CPU unit tests
+      - name: Run core CPU unit tests (without [rl] or [metadrive])
         run: .venv/bin/pytest -m "not metadrive and not gpu"
+
+      - name: Install CPU RL extras and verify full CPU unit + type suite
+        run: |
+          uv pip install --torch-backend cpu -e ".[dev,rl]"
+          .venv/bin/mypy src
+          .venv/bin/pytest -m "not metadrive and not gpu"

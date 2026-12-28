@@ -22,13 +22,28 @@ for deterministic unit testing without launching CARLA.
 from __future__ import annotations
 
 import math
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-import gymnasium as gym
 import numpy as np
-from gymnasium import spaces
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    import gymnasium as gym
+    from gymnasium import spaces
+
+    class _CarlaGymBase(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
+        pass
+else:
+    try:
+        import gymnasium as gym
+        from gymnasium import spaces
+
+        _CarlaGymBase = gym.Env
+    except ImportError:  # pragma: no cover
+        gym = None
+        spaces = None
+        _CarlaGymBase = object
 
 from opendrivelab.rl.env import (
     COMPACT_OBS_DIM,
@@ -313,12 +328,17 @@ def map_carla_to_compact_obs(frame: CarlaSensorFrame) -> NDArray[np.float32]:
     return vec.astype(np.float32)
 
 
-class CarlaGymAdapter(gym.Env[NDArray[np.float32], NDArray[np.float32]]):
+class CarlaGymAdapter(_CarlaGymBase):
     """Gymnasium environment wrapping CARLA (or an injected mock backend for CPU tests)."""
 
-    metadata = {"render_modes": []}
+    metadata: dict[str, Any] = {"render_modes": []}
 
     def __init__(self, backend: CarlaBackendProtocol | None = None) -> None:
+        if gym is None or spaces is None:
+            raise ImportError(
+                "gymnasium is required for CarlaGymAdapter. "
+                "Install with: uv pip install -e '.[rl]'"
+            )
         super().__init__()
         self._backend = backend
         self.observation_space = spaces.Box(

@@ -190,7 +190,9 @@ def test_map_carla_handles_missing_and_non_finite_values() -> None:
     assert obs[27] == pytest.approx(0.0)
 
 
+@pytest.mark.rl
 def test_carla_gym_adapter_lifecycle_with_mock_backend() -> None:
+    pytest.importorskip("gymnasium")
     backend = _MockCarlaBackend()
     env = CarlaGymAdapter(backend=backend)
     obs, info = env.reset(seed=7)
@@ -209,7 +211,9 @@ def test_carla_gym_adapter_lifecycle_with_mock_backend() -> None:
     assert backend.closed is True
 
 
+@pytest.mark.rl
 def test_carla_gym_adapter_without_backend_raises_clear_error() -> None:
+    pytest.importorskip("gymnasium")
     env = CarlaGymAdapter(backend=None)
     with pytest.raises(RuntimeError, match="No CARLA backend attached"):
         env.reset()

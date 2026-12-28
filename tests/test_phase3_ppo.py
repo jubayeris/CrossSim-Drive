@@ -41,6 +41,22 @@ def test_device_detection_fallback() -> None:
     assert detect_torch_device("auto") in {"cpu", "cuda"}
 
 
+def test_train_ppo_cli_output_root_flag(tmp_path: Path) -> None:
+    import importlib.util
+
+    script_path = REPO_ROOT / "scripts" / "train_ppo.py"
+    spec = importlib.util.spec_from_file_location("train_ppo", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    parser = mod.build_parser()  # type: ignore[attr-defined]
+    args = parser.parse_args(
+        ["--config", "configs/agents/ppo.yaml", "--output-root", str(tmp_path / "drive_out")]
+    )
+    assert args.output_root == tmp_path / "drive_out"
+
+
 def test_compact_observation_explicitly_marks_missing_ttc() -> None:
     raw = np.full(259, 0.5, dtype=np.float32)
     raw[19:259] = 1.0

@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-26 (Phase 4 Colab Results, BC+PPO Warm-Start & CARLA Transfer Runner)
+Last updated: 2026-12-28 (Hardening Phase 1: CI, Optional-Dependency Packaging, Colab Notebooks & CARLA 0.9.16 Docs)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -112,6 +112,16 @@ Last updated: 2026-12-26 (Phase 4 Colab Results, BC+PPO Warm-Start & CARLA Trans
 | Colab Notebook 07 (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`) | Statically validated | All 7/7 notebooks valid `nbformat v4` JSON (not runtime-executed on this CPU VM) |
 | Unit tests (`tests/test_bc_pipeline.py`, `tests/test_carla_transfer_cli.py`), Ruff, Mypy | Tested | Ruff 0 errors, Mypy 0 issues (38 files), **67/67 passed** |
 
+## Hardening Phase 1 — CI, Packaging, Notebooks & CARLA 0.9.16 Docs (2026-12-28)
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| Lazy exports & optional `[rl]`/`[metadrive]` guards | Complete & Tested | `rl/__init__.py`, `adapters/__init__.py`, `rl/env.py`, `adapters/carla_adapter.py`, `scripts/eval_ppo.py`, `scripts/train_ppo.py`, `pyproject.toml`; `@pytest.mark.rl` + `importorskip` in `test_bc_pipeline.py`, `test_carla_adapter.py`, `test_carla_transfer_cli.py` |
+| GitHub Actions CI workflow (`.github/workflows/ci.yml`) | Complete & Verified | Verified on Python `3.11.18`: Stage 1 `.[dev]` (`56 passed, 8 skipped, 4 deselected`, Ruff 0 errors, Mypy 0 issues) + Stage 2 `.[dev,rl]` CPU (`64 passed, 4 deselected`, Mypy 0 issues) |
+| `--output-root` CLI support (`train_ppo.py`, `train_bc_ppo.py`) | Complete & Tested | Verified via `test_train_ppo_cli_output_root_flag` and `test_bc_pipeline.py` custom root artifact check |
+| All 7 Colab notebooks (`01`–`07`) fixed | Statically validated | Replaced `metadrive` with `metadrive-simulator`, added auto-clone + `pip install -e ".[metadrive,rl]"`, wired `MOUNT_DRIVE` / `--output-root` / `--out-dir` persistence; all 7/7 AST + nbformat v4.5 validated (not yet runtime-executed on Colab) |
+| CARLA `0.9.16` Python 3.11/3.12 compatibility docs (`docs/installation.md`, `notebooks/07`) | Complete | Targets `carla==0.9.16` (`cp311`/`cp312` wheels on PyPI; notes `0.9.15` `cp310` limit) while keeping `carla` optional |
+| Full local suite (`.venv`, Python `3.12.16`, `.[dev,metadrive,rl]`) | Tested | Ruff 0 errors, Mypy 0 issues (38 files), **68/68 passed** |
+
 ## Upcoming Phases (Not Started)
-- **Full Colab GPU BC+PPO Run**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps) on Google Colab GPU and evaluate on unseen seeds `0..19` + dynamic scenarios.
-- **Live CARLA Server Transfer**: Execute `scripts/eval_carla_transfer.py` (without `--mock`) against a live `CarlaUE4` server on Windows RTX 4050 or a GPU cloud workstation.
+- **Phase 2 — Checkpoint Selection & Full Colab GPU BC+PPO Run**: Add periodic/post-hoc validation checkpoint selection over `ppo_step_*.zip` + `final_model.zip` in `train_ppo_run()`, then execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps) on Google Colab GPU and evaluate on unseen seeds `0..19` + dynamic scenarios.
+- **Phase 3 — CARLA Alignment & Live Server Transfer**: Align CARLA `obs[1]` (`heading_err`) convention and add Traffic Manager sync + `queue.Queue` LiDAR barrier in `LiveCarlaBackend`, then execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).

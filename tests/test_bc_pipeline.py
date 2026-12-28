@@ -7,17 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import torch
 
-from opendrivelab.rl.bc import (
-    ACTION_DIM,
-    BCDataset,
-    build_warmstarted_ppo_checkpoint,
-    load_bc_dataset,
-    resolve_bc_training_seeds,
-    save_bc_dataset,
-    train_bc_actor,
-)
 from opendrivelab.rl.env import COMPACT_OBS_DIM
 from opendrivelab.rl.ppo_agent import (
     PPOAgent,
@@ -26,7 +16,16 @@ from opendrivelab.rl.ppo_agent import (
     PPOTrainingSettings,
 )
 
+pytestmark = pytest.mark.rl
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _require_rl_deps() -> object:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("gymnasium")
+    pytest.importorskip("stable_baselines3")
+    return torch
 
 
 def _load_script_module(module_name: str, rel_path: str) -> object:
@@ -39,6 +38,9 @@ def _load_script_module(module_name: str, rel_path: str) -> object:
 
 
 def test_resolve_bc_training_seeds_disjoint_and_rejects_leakage() -> None:
+    _require_rl_deps()
+    from opendrivelab.rl.bc import resolve_bc_training_seeds
+
     seeds = resolve_bc_training_seeds(
         num_episodes=60,
         train_start_seed=100,
@@ -69,6 +71,9 @@ def test_resolve_bc_training_seeds_disjoint_and_rejects_leakage() -> None:
 
 
 def test_bc_dataset_validation_and_npz_roundtrip(tmp_path: Path) -> None:
+    _require_rl_deps()
+    from opendrivelab.rl.bc import ACTION_DIM, BCDataset, load_bc_dataset, save_bc_dataset
+
     rng = np.random.default_rng(7)
     obs = rng.uniform(-1.0, 1.0, size=(24, COMPACT_OBS_DIM)).astype(np.float32)
     act = rng.uniform(-1.0, 1.0, size=(24, ACTION_DIM)).astype(np.float32)
@@ -118,6 +123,16 @@ def test_bc_dataset_validation_and_npz_roundtrip(tmp_path: Path) -> None:
 
 
 def test_bc_actor_training_and_sb3_ppo_weight_transfer_roundtrip(tmp_path: Path) -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("gymnasium")
+    pytest.importorskip("stable_baselines3")
+    from opendrivelab.rl.bc import (
+        ACTION_DIM,
+        BCDataset,
+        build_warmstarted_ppo_checkpoint,
+        train_bc_actor,
+    )
+
     rng = np.random.default_rng(123)
     obs = rng.uniform(-1.0, 1.0, size=(160, COMPACT_OBS_DIM)).astype(np.float32)
     # Smooth learnable mapping into [-1, 1]^2
@@ -181,6 +196,9 @@ def test_bc_actor_training_and_sb3_ppo_weight_transfer_roundtrip(tmp_path: Path)
 
 
 def test_train_bc_ppo_cli_dry_run_and_seed_leak_guard(tmp_path: Path) -> None:
+    _require_rl_deps()
+    from opendrivelab.rl.bc import ACTION_DIM, BCDataset, save_bc_dataset
+
     mod = _load_script_module("train_bc_ppo", "scripts/train_bc_ppo.py")
     rc = mod.main(["--dry-run", "--seed", "42"])  # type: ignore[attr-defined]
     assert rc == 0
@@ -195,3 +213,28 @@ def test_train_bc_ppo_cli_dry_run_and_seed_leak_guard(tmp_path: Path) -> None:
     leaked_path = save_bc_dataset(leaked_ds, tmp_path / "leaked.npz")
     with pytest.raises(ValueError, match="forbidden val/test seeds"):
         mod.main(["--dataset", str(leaked_path), "--ppo-timesteps", "0"])  # type: ignore[attr-defined]
+
+    # Verify --output-root stores BC warmstart checkpoint under custom root
+    valid_ds = BCDataset(
+        observations=rng.uniform(-1.0, 1.0, size=(24, COMPACT_OBS_DIM)).astype(np.float32),
+        actions=rng.uniform(-1.0, 1.0, size=(24, ACTION_DIM)).astype(np.float32),
+        episode_seeds=np.asarray([100, 101], dtype=np.int64),
+    )
+    valid_path = save_bc_dataset(valid_ds, tmp_path / "valid.npz")
+    custom_root = tmp_path / "custom_drive_root"
+    rc_bc = mod.main(  # type: ignore[attr-defined]
+        [
+            "--dataset",
+            str(valid_path),
+            "--bc-epochs",
+            "2",
+            "--ppo-timesteps",
+            "0",
+            "--output-root",
+            str(custom_root),
+            "--seed",
+            "42",
+        ]
+    )
+    assert rc_bc == 0
+    assert list((custom_root / "bc_data").glob("bc_warmstart_*.zip"))

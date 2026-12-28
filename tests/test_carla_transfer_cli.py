@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from opendrivelab.rl.bc import CompactSpaceDummyEnv
 from opendrivelab.rl.ppo_agent import (
     PPOAgent,
     PPOConfig,
     PPOHyperparameters,
     PPOTrainingSettings,
 )
+
+pytestmark = pytest.mark.rl
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -62,7 +63,14 @@ EXPECTED_STATS_COLS = [
 ]
 
 
+def _require_rl_deps() -> None:
+    pytest.importorskip("torch")
+    pytest.importorskip("gymnasium")
+    pytest.importorskip("stable_baselines3")
+
+
 def _load_carla_eval_module() -> object:
+    _require_rl_deps()
     script_path = REPO_ROOT / "scripts" / "eval_carla_transfer.py"
     spec = importlib.util.spec_from_file_location("eval_carla_transfer", script_path)
     assert spec is not None and spec.loader is not None
@@ -72,6 +80,9 @@ def _load_carla_eval_module() -> object:
 
 
 def _make_dummy_ppo_checkpoint(path: Path) -> Path:
+    _require_rl_deps()
+    from opendrivelab.rl.bc import CompactSpaceDummyEnv
+
     env = CompactSpaceDummyEnv()
     try:
         cfg = PPOConfig(

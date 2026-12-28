@@ -85,3 +85,12 @@ module = [
     "tensorboard.*",
 ]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "opendrivelab.rl.env",
+    "opendrivelab.rl.callbacks",
+    "opendrivelab.rl.bc",
+    "opendrivelab.adapters.carla_adapter",
+]
+disallow_subclassing_any = false

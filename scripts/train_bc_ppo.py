@@ -121,6 +121,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional explicit path for intermediate BC-warmstarted PPO .zip.",
     )
     parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help="Override output root for PPO runs and default BC artifacts.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Run fast in-memory synthetic verification without launching MetaDrive.",
@@ -149,7 +155,14 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_ppo_config(args.config)
     cfg.reward_config = args.reward_config
     cfg.training.seed = args.seed
+    if args.output_root is not None:
+        cfg.training.output_root = args.output_root
     cfg.experiment_name = "bc_ppo_metadrive"
+    bc_data_dir = (
+        args.output_root / "bc_data"
+        if args.output_root is not None
+        else Path("experiments/bc_data")
+    )
     reward_cfg = load_reward_config(cfg.reward_config)
     hidden_dims = extract_pi_hidden_dims(cfg)
 
@@ -223,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
             only_collision_free=args.only_collision_free,
         )
         dataset_path = save_bc_dataset(
-            dataset, Path("experiments/bc_data") / f"expert_safety_pid_{ts}.npz"
+            dataset, bc_data_dir / f"expert_safety_pid_{ts}.npz"
         )
 
     bc_actor, bc_result = train_bc_actor(
@@ -237,9 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         device=cfg.training.device,
     )
 
-    warmstart_target = args.out_warmstart or (
-        Path("experiments/bc_data") / f"bc_warmstart_{ts}.zip"
-    )
+    warmstart_target = args.out_warmstart or (bc_data_dir / f"bc_warmstart_{ts}.zip")
     warmstart_zip, max_diff = build_warmstarted_ppo_checkpoint(
         bc_actor=bc_actor,
         ppo_config=cfg,

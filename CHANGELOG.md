@@ -2,6 +2,17 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.9.0] - 2026-12-28
+
+### Fixed & Changed (CI, Optional-Dependency Packaging, Colab Notebooks, & CARLA 0.9.16 Docs)
+- Converted `src/opendrivelab/rl/__init__.py` and `src/opendrivelab/adapters/__init__.py` to PEP 562 lazy exports (`__getattr__`), guarded optional `gymnasium` imports in `rl/env.py` and `adapters/carla_adapter.py`, and lazy-imported `MetaDriveEnv` / `train_ppo_run` in `scripts/eval_ppo.py` and `scripts/train_ppo.py`.
+- Added `@pytest.mark.rl` and `pytest.importorskip` guards across `tests/test_bc_pipeline.py`, `tests/test_carla_transfer_cli.py`, and `tests/test_carla_adapter.py`, plus `disallow_subclassing_any = false` overrides in `pyproject.toml` for optional-dependency wrapper modules so `ruff`, `mypy src`, and `pytest` pass cleanly in both `.[dev]`-only and `.[dev,rl]` installs.
+- Updated `.github/workflows/ci.yml` to verify both core `.[dev]` and CPU `.[dev,rl]` (`--torch-backend cpu`) test and type-check passes across Python `3.11` and `3.12`.
+- Added `--output-root` CLI flags to `scripts/train_ppo.py` and `scripts/train_bc_ppo.py` (covered by new unit tests in `tests/test_phase3_ppo.py` and `tests/test_bc_pipeline.py`).
+- Fixed all 7 Colab notebooks (`notebooks/01`–`07`) to clone `CrossSim-Drive` when needed, install `.[metadrive,rl]` (`metadrive-simulator` instead of unrelated `metadrive`), and wire `--output-root` / `--out-dir` for Google Drive persistence when `MOUNT_DRIVE = True`.
+- Updated `docs/installation.md` and `notebooks/07_bc_ppo_and_carla_transfer.ipynb` to target **CARLA 0.9.16** (native `cp311`/`cp312` PyPI wheels for Windows & Linux; `carla` remains optional).
+- Verified: Python `3.11.18` CI Stage 1 (`56 passed, 8 skipped, 4 deselected`, Ruff 0, Mypy 0) & Stage 2 (`64 passed, 4 deselected`, Mypy 0), and Python `3.12.16` full `.[dev,metadrive,rl]` suite (`68/68 passed`, Ruff 0, Mypy 0 across 38 files, all 7/7 notebooks AST + nbformat v4.5 validated).
+
 ## [0.8.0] - 2026-12-26
 
 ### Added (Phase 4 Colab Results, Behavior Cloning Warm-Start + PPO, & CARLA Transfer Runner)
