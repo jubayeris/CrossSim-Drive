@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-28 (Verified 100k BC+PPO Colab T4 GPU Results)
+Last updated: 2026-12-28 (v1.0.0 — Verified 100k BC+PPO Colab T4 GPU Results)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.

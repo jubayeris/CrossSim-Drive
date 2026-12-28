@@ -2,7 +2,7 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
-## [0.13.0] - 2026-12-28
+## [1.0.0] - 2026-12-28
 
 ### Documented (100k BC+PPO Colab T4 GPU Evaluation Results)
 - Recorded run `bc_ppo_metadrive_20261228T190642Z_a0637c` (`50` expert demos / `26,721` transitions; BC best epoch `26`, val MSE `0.000347`, transfer max abs diff `1.19e-7`; `100,000` PPO steps on Colab T4 CUDA in `1004.5 s`).
