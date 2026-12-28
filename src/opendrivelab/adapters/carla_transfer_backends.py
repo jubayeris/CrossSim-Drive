@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import math
+import queue
 import socket
+import time
 from typing import Any
 
 import numpy as np
@@ -240,6 +242,7 @@ class LiveCarlaBackend:
         self._carla: Any = None
         self._client: Any = None
         self._world: Any = None
+        self._traffic_manager: Any = None
         self._original_settings: Any = None
         self._ego_actor: Any = None
         self._collision_sensor: Any = None
@@ -247,7 +250,7 @@ class LiveCarlaBackend:
         self._spawned_npcs: list[Any] = []
 
         self._collision_detected = False
-        self._latest_lidar_ranges: list[float] | None = None
+        self._lidar_queue: queue.Queue[tuple[int, list[float]]] = queue.Queue()
         self._step_idx = 0
         self._distance_m = 0.0
         self._last_pos_xy: tuple[float, float] | None = None
@@ -296,8 +299,12 @@ class LiveCarlaBackend:
             sync_settings.fixed_delta_seconds = self.dt_s
             world.apply_settings(sync_settings)
 
+            tm = client.get_trafficmanager()
+            tm.set_synchronous_mode(True)
+
             self._client = client
             self._world = world
+            self._traffic_manager = tm
         except Exception as exc:
             raise CarlaConnectionError(
                 f"Failed to initialize live CARLA session at {self.host}:{self.port} "
@@ -327,7 +334,7 @@ class LiveCarlaBackend:
 
         self._destroy_episode_actors()
         self._collision_detected = False
-        self._latest_lidar_ranges = None
+        self._drain_lidar_queue()
         self._step_idx = 0
         self._distance_m = 0.0
         self._last_steer = 0.0
@@ -350,12 +357,20 @@ class LiveCarlaBackend:
         # Spawn lightweight autopilot traffic proportional to traffic_density.
         max_npcs = min(len(spawn_points) - 1, int(round(self.traffic_density * 50)))
         npc_bps = bp_lib.filter("vehicle.*")
+        tm_port = (
+            self._traffic_manager.get_port()
+            if self._traffic_manager is not None and hasattr(self._traffic_manager, "get_port")
+            else None
+        )
         for offset in range(1, max_npcs + 1):
             sp = spawn_points[(s + offset * 3) % len(spawn_points)]
             npc_bp = npc_bps[(s + offset) % len(npc_bps)]
             npc = self._world.try_spawn_actor(npc_bp, sp)
             if npc is not None:
-                npc.set_autopilot(True)
+                if tm_port is not None:
+                    npc.set_autopilot(True, tm_port)
+                else:
+                    npc.set_autopilot(True)
                 self._spawned_npcs.append(npc)
 
         # Attach collision detector
@@ -380,13 +395,41 @@ class LiveCarlaBackend:
         )
         self._lidar_sensor.listen(self._on_lidar)
 
-        self._world.tick()
+        tick_frame = self._world.tick()
+        lidar_ranges = self._wait_for_lidar_frame(
+            tick_frame if isinstance(tick_frame, int) else None
+        )
         loc = self._ego_actor.get_location()
         self._last_pos_xy = (float(loc.x), float(loc.y))
-        return self._read_world_frame(step_reward=0.0, terminated=False, truncated=False)
+        return self._read_world_frame(
+            step_reward=0.0,
+            terminated=False,
+            truncated=False,
+            lidar_ranges_m=lidar_ranges,
+        )
 
     def _on_collision(self) -> None:
         self._collision_detected = True
+
+    def _drain_lidar_queue(self) -> None:
+        while True:
+            try:
+                self._lidar_queue.get_nowait()
+            except queue.Empty:
+                break
+
+    def _wait_for_lidar_frame(self, expected_frame: int | None = None) -> list[float] | None:
+        deadline = time.monotonic() + min(self.timeout_s, 2.0)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return None
+            try:
+                msg_frame, ranges = self._lidar_queue.get(timeout=remaining)
+            except queue.Empty:
+                return None
+            if expected_frame is None or msg_frame < 0 or msg_frame >= expected_frame:
+                return ranges
 
     def _on_lidar(self, measurement: Any) -> None:
         pts = np.frombuffer(measurement.raw_data, dtype=np.float32).reshape(-1, 4)
@@ -399,7 +442,9 @@ class LiveCarlaBackend:
             for idx, d in zip(idxs.tolist(), dists.tolist(), strict=False):
                 if d < bins[idx]:
                     bins[idx] = float(d)
-        self._latest_lidar_ranges = bins.tolist()
+        raw_frame = getattr(measurement, "frame", None)
+        frame_id = int(raw_frame) if isinstance(raw_frame, int) else -1
+        self._lidar_queue.put((frame_id, bins.tolist()))
 
     def step(self, control: dict[str, float]) -> CarlaSensorFrame:
         if self._world is None or self._ego_actor is None or self._carla is None:
@@ -414,7 +459,11 @@ class LiveCarlaBackend:
         )
         self._last_steer = steer
         self._last_accel = throttle - brake
-        self._world.tick()
+        self._drain_lidar_queue()
+        tick_frame = self._world.tick()
+        lidar_ranges = self._wait_for_lidar_frame(
+            tick_frame if isinstance(tick_frame, int) else None
+        )
 
         loc = self._ego_actor.get_location()
         cur_xy = (float(loc.x), float(loc.y))
@@ -449,6 +498,7 @@ class LiveCarlaBackend:
             truncated=truncated,
             off_road_override=off_road,
             arrive_override=arrive_dest,
+            lidar_ranges_m=lidar_ranges,
         )
 
     def _read_world_frame(
@@ -459,6 +509,7 @@ class LiveCarlaBackend:
         truncated: bool,
         off_road_override: bool = False,
         arrive_override: bool = False,
+        lidar_ranges_m: list[float] | None = None,
     ) -> CarlaSensorFrame:
         ego_tr = self._ego_actor.get_transform()
         ego_vel = self._ego_actor.get_velocity()
@@ -512,7 +563,7 @@ class LiveCarlaBackend:
         return CarlaSensorFrame(
             ego=ego_tel,
             obstacles=obstacles,
-            lidar_ranges_m=self._latest_lidar_ranges,
+            lidar_ranges_m=lidar_ranges_m,
             lidar_max_range_m=MAX_LIDAR_RANGE_M,
             lidar_clockwise=True,
             collision=self._collision_detected,
@@ -532,8 +583,12 @@ class LiveCarlaBackend:
 
     def close(self) -> None:
         self._destroy_episode_actors()
+        if self._traffic_manager is not None:
+            with contextlib.suppress(Exception):
+                self._traffic_manager.set_synchronous_mode(False)
         if self._world is not None and self._original_settings is not None:
             with contextlib.suppress(Exception):
                 self._world.apply_settings(self._original_settings)
+        self._traffic_manager = None
         self._world = None
         self._client = None

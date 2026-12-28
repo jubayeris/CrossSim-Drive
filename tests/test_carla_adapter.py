@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
@@ -217,3 +218,204 @@ def test_carla_gym_adapter_without_backend_raises_clear_error() -> None:
     env = CarlaGymAdapter(backend=None)
     with pytest.raises(RuntimeError, match="No CARLA backend attached"):
         env.reset()
+
+
+def test_map_carla_obs_heading_error_uses_sin_convention() -> None:
+    for err_rad, expected in (
+        (0.0, 0.0),
+        (math.pi / 6.0, 0.5),
+        (-math.pi / 6.0, -0.5),
+        (math.pi / 2.0, 1.0),
+        (-math.pi / 2.0, -1.0),
+    ):
+        frame = CarlaSensorFrame(
+            ego=CarlaEgoTelemetry(
+                heading_error_rad=err_rad,
+                speed_m_s=10.0,
+            )
+        )
+        obs = map_carla_to_compact_obs(frame)
+        assert obs[1] == pytest.approx(expected, abs=1e-6)
+
+
+def test_live_carla_backend_tm_sync_and_lidar_queue_barrier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    from opendrivelab.adapters.carla_transfer_backends import LiveCarlaBackend
+
+    tm_sync_calls: list[bool] = []
+    npc_autopilot_calls: list[tuple[bool, int]] = []
+    tick_counter = {"frame": 0}
+    lidar_callbacks: list[Any] = []
+
+    class _FakeTM:
+        def set_synchronous_mode(self, enabled: bool) -> None:
+            tm_sync_calls.append(enabled)
+
+        def get_port(self) -> int:
+            return 8000
+
+    class _FakeBP:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def has_attribute(self, _key: str) -> bool:
+            return True
+
+        def set_attribute(self, _key: str, _val: str) -> None:
+            return None
+
+    class _FakeBPLib:
+        def filter(self, pattern: str) -> list[_FakeBP]:
+            return [_FakeBP(pattern)]
+
+        def find(self, name: str) -> _FakeBP:
+            return _FakeBP(name)
+
+    class _FakeTransform:
+        def __init__(self, loc: Any = None) -> None:
+            self.location = loc or SimpleNamespace(x=0.0, y=0.0, z=0.0)
+            self.rotation = SimpleNamespace(yaw=0.0)
+
+    class _FakeWaypoint:
+        def __init__(self) -> None:
+            self.transform = _FakeTransform()
+            self.lane_width = 3.5
+
+    class _FakeActor:
+        def __init__(self, actor_id: int, role: str) -> None:
+            self.id = actor_id
+            self.role = role
+
+        def set_autopilot(self, enabled: bool, tm_port: int = 0) -> None:
+            npc_autopilot_calls.append((enabled, tm_port))
+
+        def listen(self, cb: Any) -> None:
+            if "lidar" in self.role:
+                lidar_callbacks.append(cb)
+
+        def stop(self) -> None:
+            return None
+
+        def destroy(self) -> None:
+            return None
+
+        def apply_control(self, _ctrl: Any) -> None:
+            return None
+
+        def get_transform(self) -> _FakeTransform:
+            return _FakeTransform()
+
+        def get_velocity(self) -> Any:
+            return SimpleNamespace(x=5.0, y=0.0)
+
+        def get_control(self) -> Any:
+            return SimpleNamespace(steer=0.0)
+
+        def get_location(self) -> Any:
+            return SimpleNamespace(x=float(tick_counter["frame"]), y=0.0)
+
+    class _FakeActorList(list[_FakeActor]):
+        def filter(self, _pattern: str) -> list[_FakeActor]:
+            return []
+
+    class _FakeMap:
+        name = "Town01"
+
+        def get_spawn_points(self) -> list[_FakeTransform]:
+            return [_FakeTransform(), _FakeTransform(), _FakeTransform()]
+
+        def get_waypoint(self, *_args: Any, **_kwargs: Any) -> _FakeWaypoint:
+            return _FakeWaypoint()
+
+    class _FakeWorld:
+        def __init__(self) -> None:
+            self._settings = SimpleNamespace(synchronous_mode=False, fixed_delta_seconds=0.0)
+            self._next_id = 1
+
+        def get_map(self) -> _FakeMap:
+            return _FakeMap()
+
+        def set_weather(self, _weather: Any) -> None:
+            return None
+
+        def get_settings(self) -> Any:
+            return SimpleNamespace(
+                synchronous_mode=self._settings.synchronous_mode,
+                fixed_delta_seconds=self._settings.fixed_delta_seconds,
+            )
+
+        def apply_settings(self, settings: Any) -> None:
+            self._settings = settings
+
+        def get_blueprint_library(self) -> _FakeBPLib:
+            return _FakeBPLib()
+
+        def spawn_actor(self, bp: _FakeBP, _sp: Any, attach_to: Any = None) -> _FakeActor:
+            _ = attach_to
+            self._next_id += 1
+            return _FakeActor(self._next_id, bp.name)
+
+        def try_spawn_actor(self, bp: _FakeBP, _sp: Any) -> _FakeActor:
+            self._next_id += 1
+            return _FakeActor(self._next_id, bp.name)
+
+        def get_actors(self) -> _FakeActorList:
+            return _FakeActorList()
+
+        def tick(self) -> int:
+            tick_counter["frame"] += 1
+            cur_frame = tick_counter["frame"]
+            if lidar_callbacks:
+                # Push a stale frame first, then the current tick frame to test barrier filtering.
+                stale_pts = np.array([[40.0, 0.0, 0.0, 1.0]], dtype=np.float32).tobytes()
+                fresh_pts = np.array([[10.0, 0.0, 0.0, 1.0]], dtype=np.float32).tobytes()
+                lidar_callbacks[-1](SimpleNamespace(frame=cur_frame - 1, raw_data=stale_pts))
+                lidar_callbacks[-1](SimpleNamespace(frame=cur_frame, raw_data=fresh_pts))
+            return cur_frame
+
+    class _FakeClient:
+        def __init__(self, _host: str, _port: int) -> None:
+            self._world = _FakeWorld()
+            self._tm = _FakeTM()
+
+        def set_timeout(self, _timeout: float) -> None:
+            return None
+
+        def get_world(self) -> _FakeWorld:
+            return self._world
+
+        def get_trafficmanager(self) -> _FakeTM:
+            return self._tm
+
+    fake_carla = SimpleNamespace(
+        Client=_FakeClient,
+        WeatherParameters=SimpleNamespace(ClearNoon="ClearNoon"),
+        Transform=_FakeTransform,
+        Location=lambda x=0.0, y=0.0, z=0.0: SimpleNamespace(x=x, y=y, z=z),
+        VehicleControl=lambda steer=0.0, throttle=0.0, brake=0.0: SimpleNamespace(
+            steer=steer, throttle=throttle, brake=brake
+        ),
+        LaneType=SimpleNamespace(Driving="Driving"),
+    )
+    monkeypatch.setitem(sys.modules, "carla", fake_carla)
+    monkeypatch.setattr(LiveCarlaBackend, "_probe_tcp", lambda self: None)
+
+    backend = LiveCarlaBackend(traffic_density=0.05)
+    assert tm_sync_calls == [True]
+
+    frame0 = backend.reset(seed=1)
+    assert npc_autopilot_calls == [(True, 8000), (True, 8000)]
+    assert frame0.lidar_ranges_m is not None
+    assert frame0.lidar_ranges_m[0] == pytest.approx(10.0)
+
+    frame1 = backend.step({"steer": 0.0, "throttle": 0.5, "brake": 0.0})
+    assert frame1.lidar_ranges_m is not None
+    assert frame1.lidar_ranges_m[0] == pytest.approx(10.0)
+
+    backend.close()
+    assert tm_sync_calls == [True, False]
+

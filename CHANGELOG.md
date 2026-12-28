@@ -2,6 +2,13 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.11.0] - 2026-12-28
+
+### Fixed & Added (Hardening Phase 3: CARLA Alignment & Live Sync Hardening)
+- Aligned `map_carla_to_compact_obs()` `obs[1]` (`heading_err`) in `src/opendrivelab/adapters/carla_adapter.py` with MetaDrive's `sin(heading_err)` convention (`math.sin(ego.heading_error_rad)`).
+- Hardened `LiveCarlaBackend` in `src/opendrivelab/adapters/carla_transfer_backends.py` to enable Traffic Manager synchronous mode (`tm.set_synchronous_mode(True)`, passing `tm.get_port()` to NPC `set_autopilot` and disabling on `close()`) and replaced `_latest_lidar_ranges` with a frame-checked `queue.Queue` sensor barrier (`_drain_lidar_queue`, `_wait_for_lidar_frame`).
+- Added unit tests in `tests/test_carla_adapter.py` (`test_map_carla_obs_heading_error_uses_sin_convention`, `test_live_carla_backend_tm_sync_and_lidar_queue_barrier`); verified with `ruff check src tests scripts` (0 errors), `mypy src` (0 issues across 38 files), and `pytest -q` (**76/76 passed**).
+
 ## [0.10.0] - 2026-12-28
 
 ### Added & Fixed (Hardening Phase 2: Checkpoint Validation Selection & BC+PPO Hardening)

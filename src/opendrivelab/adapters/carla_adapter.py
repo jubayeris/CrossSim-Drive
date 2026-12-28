@@ -272,10 +272,11 @@ def map_carla_to_compact_obs(frame: CarlaSensorFrame) -> NDArray[np.float32]:
     max_kmh = max(1.0, float(ego.max_speed_m_s) * 3.6) if math.isfinite(ego.max_speed_m_s) else 80.0
     vec[0] = float(np.clip((speed_kmh + 1.0) / (max_kmh + 1.0), 0.0, 1.0))
 
-    # In MetaDrive compact obs: parallel=0.0, turning left < 0, turning right > 0.
-    # In CARLA, clockwise (+right) heading error already shares this sign.
+    # In MetaDrive compact obs: obs[1] = (raw[2] - 0.5) * 2.0 == sin(heading_err),
+    # with parallel=0.0, turning left < 0, turning right > 0.
+    # CARLA's clockwise (+right) heading_error_rad already shares this sign.
     if math.isfinite(ego.heading_error_rad):
-        vec[1] = float(np.clip(ego.heading_error_rad / math.pi, -1.0, 1.0))
+        vec[1] = float(np.clip(math.sin(ego.heading_error_rad), -1.0, 1.0))
     if math.isfinite(ego.lateral_offset_m) and math.isfinite(ego.lane_width_m):
         half_lane = max(0.5, ego.lane_width_m / 2.0)
         vec[2] = float(np.clip(ego.lateral_offset_m / half_lane, -1.0, 1.0))

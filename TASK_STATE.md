@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-28 (Hardening Phase 2: Checkpoint Validation Selection & BC+PPO Pipeline Hardening)
+Last updated: 2026-12-28 (Hardening Phase 3: CARLA obs[1] Alignment, Traffic Manager Sync & LiDAR Queue Barrier)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -132,6 +132,13 @@ Last updated: 2026-12-28 (Hardening Phase 2: Checkpoint Validation Selection & B
 | Unit & MetaDrive+RL integration tests (`tests/test_checkpoint_selection.py`) | Complete & Tested | 5 unit tests + 1 MetaDrive+RL end-to-end `train_ppo_run()` sweep test (`6/6 passed`) |
 | Full verification suite (`.venv`, Python `3.12.16`, `.[dev,metadrive,rl]`) | Tested | Ruff (`src`, `tests`, `scripts`) 0 errors, Mypy (`38` files) 0 issues, full `pytest -v` **74/74 passed**, CI marker suite (`-m "not metadrive and not gpu"`) **69 passed, 5 deselected** |
 
-## Upcoming Phases (Not Started)
-- **Colab GPU BC+PPO Execution (Phase 2 Runtime)**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep across `ppo_step_*.zip` + `final_model.zip`) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).
-- **Phase 3 — CARLA Alignment & Live Server Transfer**: Align CARLA `obs[1]` (`heading_err`) convention and add Traffic Manager sync + `queue.Queue` LiDAR barrier in `LiveCarlaBackend`, then execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).
+## Hardening Phase 3 — CARLA Alignment & Live Sync Hardening (2026-12-28)
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| `obs[1]` (`heading_err`) alignment (`src/opendrivelab/adapters/carla_adapter.py`) | Complete & Tested | `map_carla_to_compact_obs()` now uses `math.sin(ego.heading_error_rad)` to match MetaDrive's `(raw[2] - 0.5) * 2.0 == sin(heading_err)` convention |
+| Traffic Manager sync & `queue.Queue` LiDAR barrier (`src/opendrivelab/adapters/carla_transfer_backends.py`) | Complete & Tested | `LiveCarlaBackend` enables `tm.set_synchronous_mode(True)` (passed to NPC `set_autopilot(True, tm_port)` and disabled on `close()`) and replaces `_latest_lidar_ranges` with a frame-filtered `queue.Queue` barrier (`_drain_lidar_queue()`, `_wait_for_lidar_frame()`) |
+| Unit tests & verification (`tests/test_carla_adapter.py`) | Complete & Tested | Added `test_map_carla_obs_heading_error_uses_sin_convention` and `test_live_carla_backend_tm_sync_and_lidar_queue_barrier`; Ruff 0 errors, Mypy 0 issues (`38` files), `pytest -q` **76/76 passed** |
+
+## Upcoming Phases (Not Started / Runtime Execution)
+- **Colab GPU BC+PPO Execution**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).
+- **Live CARLA 0.9.16 Server Transfer**: Execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).
