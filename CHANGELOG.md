@@ -2,6 +2,17 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.10.0] - 2026-12-28
+
+### Added & Fixed (Hardening Phase 2: Checkpoint Validation Selection & BC+PPO Hardening)
+- Implemented sequential post-hoc validation checkpoint sweeping in `src/opendrivelab/rl/trainer.py` (`CheckpointSelectionResult`, `discover_checkpoint_candidates`, `select_best_checkpoint`, `sweep_run_checkpoints`, `_selection_rank_key`, `_atomic_copy_file`) and wired `train_ppo_run()` to close `train_env` first and then sweep `ppo_step_*.zip` + `final_model.zip` sequentially inside a single clean MetaDrive `val_env` on validation seeds (`200..204`), updating `checkpoints/best_model.zip` by safety-weighted `val_score` (`route_completion + 0.5 * arrival_rate - 1.0 * collision_rate` with `off_road_rate`, `timesteps`, and order tie-breakers).
+- Updated `train_ppo_run()` reporting to populate `evaluation_metrics.csv` (`checkpoint`, `timesteps`, `is_selected`, validation metrics) and record `best_checkpoint`, `best_validation_metrics`, `final_validation_metrics`, and `checkpoint_evaluations` in `training_summary.json` and `TRAINING_REPORT.md`.
+- Updated `OpenDriveLabCallback._on_training_start()` in `src/opendrivelab/rl/callbacks.py` to initialize `_last_ckpt_step` and `_last_eval_step` from `self.num_timesteps` so resumed BC+PPO runs avoid immediate duplicate step-1 checkpoints.
+- Exposed `CheckpointSelectionResult`, `discover_checkpoint_candidates`, `select_best_checkpoint`, and `sweep_run_checkpoints` lazily in `src/opendrivelab/rl/__init__.py`.
+- Added `scripts/select_best_checkpoint.py` for standalone post-hoc validation sweeps with both single-engine sequential mode and per-checkpoint isolated `--subprocess` evaluation (`--run-dir`, `--val-seeds`, `--traffic-density`, `--max-steps`, `--device`, `--include-bc-warmstart`).
+- Added unit and end-to-end MetaDrive+RL integration tests in `tests/test_checkpoint_selection.py` (`6/6` tests covering numeric discovery, selecting intermediate `ppo_step_*.zip` over degraded `final_model.zip`, deterministic tie-breaking, resume step offsets, CLI `--subprocess` orchestration, and full `train_ppo_run` smoke sweep).
+- Verified: `ruff check src tests scripts` (0 errors), `mypy src` (0 issues across 38 source files), `pytest -v` (**74/74 passed** in `.venv` Python `3.12.16` `.[dev,metadrive,rl]`), and `pytest -m "not metadrive and not gpu"` (**69 passed, 5 deselected**).
+
 ## [0.9.0] - 2026-12-28
 
 ### Fixed & Changed (CI, Optional-Dependency Packaging, Colab Notebooks, & CARLA 0.9.16 Docs)

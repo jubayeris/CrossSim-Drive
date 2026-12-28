@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-28 (Hardening Phase 1: CI, Optional-Dependency Packaging, Colab Notebooks & CARLA 0.9.16 Docs)
+Last updated: 2026-12-28 (Hardening Phase 2: Checkpoint Validation Selection & BC+PPO Pipeline Hardening)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -122,6 +122,16 @@ Last updated: 2026-12-28 (Hardening Phase 1: CI, Optional-Dependency Packaging, 
 | CARLA `0.9.16` Python 3.11/3.12 compatibility docs (`docs/installation.md`, `notebooks/07`) | Complete | Targets `carla==0.9.16` (`cp311`/`cp312` wheels on PyPI; notes `0.9.15` `cp310` limit) while keeping `carla` optional |
 | Full local suite (`.venv`, Python `3.12.16`, `.[dev,metadrive,rl]`) | Tested | Ruff 0 errors, Mypy 0 issues (38 files), **68/68 passed** |
 
+## Hardening Phase 2 — Checkpoint Validation Selection & BC+PPO Pipeline Hardening (2026-12-28)
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| Sequential validation sweep in `train_ppo_run()` (`src/opendrivelab/rl/trainer.py`) | Complete & Tested | Closes `train_env` first, then opens one clean MetaDrive `val_env` and sequentially evaluates `ppo_step_*.zip` + `final_model.zip` on `val_seeds` (`200..204`), selecting `checkpoints/best_model.zip` by `val_score` (`route_completion + 0.5 * arrival_rate - 1.0 * collision_rate`) with `off_road_rate`/`timesteps`/order tie-breakers via `_atomic_copy_file()` |
+| Evaluation artifacts & report integration (`trainer.py`, `rl/__init__.py`) | Complete & Tested | Populates `evaluation_metrics.csv` (`checkpoint`, `timesteps`, `is_selected`, metrics) and records `best_checkpoint`, `best_validation_metrics`, `final_validation_metrics`, and `checkpoint_evaluations` in `training_summary.json` and `TRAINING_REPORT.md`; lazily exports `CheckpointSelectionResult`, `discover_checkpoint_candidates`, `select_best_checkpoint`, `sweep_run_checkpoints` |
+| Resumed run callback step alignment (`src/opendrivelab/rl/callbacks.py`) | Complete & Tested | `OpenDriveLabCallback._on_training_start()` initializes `_last_ckpt_step` and `_last_eval_step` from `self.num_timesteps` so resumed BC+PPO fine-tuning runs do not fire a duplicate step-1 checkpoint |
+| Standalone post-hoc sweep CLI (`scripts/select_best_checkpoint.py`) | Complete & Tested | Supports single-engine sequential sweep and isolated per-checkpoint `--subprocess` evaluation (`--run-dir`, `--val-seeds`, `--traffic-density`, `--max-steps`, `--device`, `--include-bc-warmstart`) |
+| Unit & MetaDrive+RL integration tests (`tests/test_checkpoint_selection.py`) | Complete & Tested | 5 unit tests + 1 MetaDrive+RL end-to-end `train_ppo_run()` sweep test (`6/6 passed`) |
+| Full verification suite (`.venv`, Python `3.12.16`, `.[dev,metadrive,rl]`) | Tested | Ruff (`src`, `tests`, `scripts`) 0 errors, Mypy (`38` files) 0 issues, full `pytest -v` **74/74 passed**, CI marker suite (`-m "not metadrive and not gpu"`) **69 passed, 5 deselected** |
+
 ## Upcoming Phases (Not Started)
-- **Phase 2 — Checkpoint Selection & Full Colab GPU BC+PPO Run**: Add periodic/post-hoc validation checkpoint selection over `ppo_step_*.zip` + `final_model.zip` in `train_ppo_run()`, then execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps) on Google Colab GPU and evaluate on unseen seeds `0..19` + dynamic scenarios.
+- **Colab GPU BC+PPO Execution (Phase 2 Runtime)**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep across `ppo_step_*.zip` + `final_model.zip`) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).
 - **Phase 3 — CARLA Alignment & Live Server Transfer**: Align CARLA `obs[1]` (`heading_err`) convention and add Traffic Manager sync + `queue.Queue` LiDAR barrier in `LiveCarlaBackend`, then execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).

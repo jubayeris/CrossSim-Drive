@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.metadata
 import json
+import os
+import re
+import shutil
 import sys
+import tempfile
 import time
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,10 +23,14 @@ import yaml
 from opendrivelab import __version__
 from opendrivelab.core.diagnostics import _get_git_commit, collect_diagnostics
 from opendrivelab.experiments.runner import atomic_write_text
-from opendrivelab.rl.callbacks import OpenDriveLabCallback, _evaluate_policy_on_seeds
+from opendrivelab.rl.callbacks import (
+    OpenDriveLabCallback,
+    _evaluate_policy_on_seeds,
+    _write_rows_csv,
+)
 from opendrivelab.rl.env import MetaDriveGymEnv
 from opendrivelab.rl.ppo_agent import PPOAgent, PPOConfig
-from opendrivelab.rl.rewards import load_reward_config
+from opendrivelab.rl.rewards import RewardConfig, load_reward_config
 
 RL_PACKAGES = (
     "numpy",
@@ -31,6 +42,232 @@ RL_PACKAGES = (
     "stable-baselines3",
     "tensorboard",
 )
+
+_STEP_CKPT_RE = re.compile(r"^ppo_step_(\d+)$")
+
+
+@dataclass
+class CheckpointSelectionResult:
+    """Outcome of sequential validation sweep across saved checkpoints."""
+
+    selected_checkpoint: Path | None
+    best_model_path: Path | None
+    best_val_score: float | None
+    best_metrics: dict[str, Any]
+    final_metrics: dict[str, Any]
+    evaluation_rows: list[dict[str, Any]]
+
+
+def _atomic_copy_file(src: Path, dst: Path) -> Path:
+    """Copy `src` to `dst` atomically via a temporary sibling file."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        shutil.copy2(src, tmp_path)
+        os.replace(tmp_path, dst)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+    return dst
+
+
+def discover_checkpoint_candidates(
+    checkpoints_dir: Path,
+    extra_checkpoints: list[Path] | None = None,
+) -> list[tuple[int | None, Path]]:
+    """Return sorted `(parsed_step, path)` candidates (`ppo_step_*.zip` then `final_model.zip`)."""
+    if not checkpoints_dir.exists():
+        return []
+
+    step_candidates: list[tuple[int, Path]] = []
+    for path in checkpoints_dir.glob("ppo_step_*.zip"):
+        match = _STEP_CKPT_RE.match(path.stem)
+        if match:
+            step_candidates.append((int(match.group(1)), path))
+    step_candidates.sort(key=lambda item: item[0])
+
+    candidates: list[tuple[int | None, Path]] = [
+        (step, path) for step, path in step_candidates
+    ]
+    seen = {path.resolve() for _, path in candidates}
+
+    final_ckpt = checkpoints_dir / "final_model.zip"
+    if final_ckpt.exists() and final_ckpt.resolve() not in seen:
+        candidates.append((None, final_ckpt))
+        seen.add(final_ckpt.resolve())
+
+    best_resolved = (checkpoints_dir / "best_model.zip").resolve()
+    for extra in extra_checkpoints or []:
+        if extra.exists():
+            resolved = extra.resolve()
+            if resolved != best_resolved and resolved not in seen:
+                candidates.append((None, extra))
+                seen.add(resolved)
+
+    return candidates
+
+
+def _selection_rank_key(
+    row: dict[str, Any],
+    ckpt_path: Path,
+    order_idx: int,
+) -> tuple[float, float, int, int]:
+    """Primary: val_score; tie-breakers: lower off_road_rate, higher timesteps, later order."""
+    raw_val_score = row.get("val_score")
+    val_score = float(raw_val_score) if raw_val_score is not None else float("-inf")
+    off_road = row.get("off_road_rate")
+    neg_off_road = -float(off_road) if off_road is not None else 0.0
+    timesteps = int(row.get("timesteps") or 0)
+    is_final = 1 if ckpt_path.name == "final_model.zip" else 0
+    return (val_score, neg_off_road, timesteps, is_final * 1_000_000 + order_idx)
+
+
+def select_best_checkpoint(
+    checkpoints_dir: Path,
+    val_env: Any,
+    val_seeds: list[int],
+    max_steps: int,
+    device: str = "auto",
+    total_timesteps: int | None = None,
+    extra_checkpoints: list[Path] | None = None,
+    model_loader: Callable[[Path, str], Any] | None = None,
+    evaluator: Callable[[Any, Any, list[int], int], dict[str, Any]] | None = None,
+) -> CheckpointSelectionResult:
+    """Evaluate candidate checkpoints sequentially on one `val_env` and write `best_model.zip`."""
+    candidates = discover_checkpoint_candidates(
+        checkpoints_dir=checkpoints_dir,
+        extra_checkpoints=extra_checkpoints,
+    )
+    if not candidates:
+        return CheckpointSelectionResult(
+            selected_checkpoint=None,
+            best_model_path=None,
+            best_val_score=None,
+            best_metrics={},
+            final_metrics={},
+            evaluation_rows=[],
+        )
+
+    loader = model_loader or (
+        lambda path, dev: PPOAgent.load(path, env=None, device=dev, deterministic=True).model
+    )
+    eval_fn = evaluator or _evaluate_policy_on_seeds
+
+    rows: list[dict[str, Any]] = []
+    metrics_by_idx: list[dict[str, Any]] = []
+    best_idx = 0
+    best_key: tuple[float, float, int, int] | None = None
+    final_metrics: dict[str, Any] = {}
+
+    for idx, (parsed_step, ckpt_path) in enumerate(candidates):
+        model = loader(ckpt_path, device)
+        raw_metrics = eval_fn(model, val_env, val_seeds, max_steps)
+        model_ts = getattr(model, "num_timesteps", None)
+        if parsed_step is not None:
+            ckpt_steps = parsed_step
+        elif isinstance(model_ts, (int, float)) and int(model_ts) > 0:
+            ckpt_steps = int(model_ts)
+        else:
+            ckpt_steps = int(total_timesteps or 0)
+
+        row = {
+            "checkpoint": ckpt_path.name,
+            "timesteps": ckpt_steps,
+            "is_selected": False,
+            **raw_metrics,
+        }
+        rows.append(row)
+        metrics_by_idx.append(dict(raw_metrics))
+        if ckpt_path.name == "final_model.zip":
+            final_metrics = dict(raw_metrics)
+
+        rank_key = _selection_rank_key(row, ckpt_path, idx)
+        if best_key is None or rank_key > best_key:
+            best_key = rank_key
+            best_idx = idx
+
+    rows[best_idx]["is_selected"] = True
+    selected_ckpt = candidates[best_idx][1]
+    best_model_path = _atomic_copy_file(selected_ckpt, checkpoints_dir / "best_model.zip")
+    best_metrics = metrics_by_idx[best_idx]
+    if not final_metrics:
+        final_metrics = dict(best_metrics)
+
+    best_score_raw = best_metrics.get("val_score")
+    best_val_score = None if best_score_raw is None else float(best_score_raw)
+    return CheckpointSelectionResult(
+        selected_checkpoint=selected_ckpt,
+        best_model_path=best_model_path,
+        best_val_score=best_val_score,
+        best_metrics=best_metrics,
+        final_metrics=final_metrics,
+        evaluation_rows=rows,
+    )
+
+
+def sweep_run_checkpoints(
+    run_dir: Path,
+    val_seeds: list[int] | None = None,
+    traffic_density: float | None = None,
+    max_steps: int | None = None,
+    device: str = "auto",
+    extra_checkpoints: list[Path] | None = None,
+) -> CheckpointSelectionResult:
+    """Post-hoc sequential sweep over an existing run directory using one `MetaDriveGymEnv`."""
+    ckpt_dir = run_dir / "checkpoints"
+    cfg_path = run_dir / "config.yaml"
+
+    resolved_seeds = list(val_seeds) if val_seeds is not None else [200, 201, 202, 203, 204]
+    resolved_density = 0.10 if traffic_density is None else float(traffic_density)
+    resolved_horizon = 800 if max_steps is None else int(max_steps)
+    total_ts: int | None = None
+    reward_cfg = RewardConfig()
+
+    if cfg_path.exists():
+        raw_cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        ppo_raw = raw_cfg.get("ppo_config", {})
+        env_raw = ppo_raw.get("env", {})
+        if val_seeds is None and env_raw.get("val_seeds"):
+            resolved_seeds = [int(s) for s in env_raw["val_seeds"]]
+        if traffic_density is None and env_raw.get("traffic_density") is not None:
+            resolved_density = float(env_raw["traffic_density"])
+        if max_steps is None and env_raw.get("horizon") is not None:
+            resolved_horizon = int(env_raw["horizon"])
+        if raw_cfg.get("total_timesteps_executed") is not None:
+            total_ts = int(raw_cfg["total_timesteps_executed"])
+        reward_raw = raw_cfg.get("reward_config")
+        if isinstance(reward_raw, dict):
+            reward_cfg = RewardConfig.model_validate(reward_raw)
+
+    val_env = MetaDriveGymEnv(
+        env_config={
+            "start_seed": min(resolved_seeds),
+            "num_scenarios": max(resolved_seeds) - min(resolved_seeds) + 1,
+            "traffic_density": resolved_density,
+            "horizon": resolved_horizon,
+            "use_render": False,
+        },
+        reward_config=reward_cfg,
+    )
+    try:
+        selection = select_best_checkpoint(
+            checkpoints_dir=ckpt_dir,
+            val_env=val_env,
+            val_seeds=resolved_seeds,
+            max_steps=resolved_horizon,
+            device=device,
+            total_timesteps=total_ts,
+            extra_checkpoints=extra_checkpoints,
+        )
+    finally:
+        val_env.close()
+
+    if selection.evaluation_rows:
+        _write_rows_csv(run_dir / "evaluation_metrics.csv", selection.evaluation_rows)
+    return selection
 
 
 def _pkg_versions() -> dict[str, str]:
@@ -110,6 +347,9 @@ def train_ppo_run(
     device_used = "cpu"
     callback: OpenDriveLabCallback | None = None
     final_val_metrics: dict[str, Any] = {}
+    best_val_metrics: dict[str, Any] = {}
+    best_checkpoint_info: dict[str, Any] | None = None
+    checkpoint_evaluations: list[dict[str, Any]] = []
     val_env: MetaDriveGymEnv | None = None
 
     try:
@@ -129,7 +369,7 @@ def train_ppo_run(
 
         device_used = agent.device_used
         # MetaDrive 0.5.0 allows only one active engine per process; periodic validation
-        # is therefore executed in a fresh val_env immediately after training closes train_env.
+        # is therefore executed sequentially in a single fresh val_env after closing train_env.
         callback = OpenDriveLabCallback(
             run_dir=run_dir,
             checkpoint_freq=config.training.checkpoint_freq,
@@ -147,7 +387,7 @@ def train_ppo_run(
         final_ckpt = agent.save(ckpt_dir / "final_model")
         train_env.close()
 
-        # Run disjoint validation in a clean MetaDrive engine after closing train_env.
+        # Run post-hoc checkpoint sweep sequentially in one clean MetaDrive validation engine.
         if config.env.val_seeds:
             val_env = MetaDriveGymEnv(
                 env_config={
@@ -159,16 +399,32 @@ def train_ppo_run(
                 },
                 reward_config=reward_cfg,
             )
-            final_val_metrics = _evaluate_policy_on_seeds(
-                agent.model, val_env, config.env.val_seeds, config.env.horizon
+            selection = select_best_checkpoint(
+                checkpoints_dir=ckpt_dir,
+                val_env=val_env,
+                val_seeds=config.env.val_seeds,
+                max_steps=config.env.horizon,
+                device=config.training.device,
+                total_timesteps=total_timesteps,
             )
+            final_val_metrics = selection.final_metrics
+            best_val_metrics = selection.best_metrics
+            checkpoint_evaluations = selection.evaluation_rows
+            if selection.selected_checkpoint is not None:
+                selected_row = next(
+                    (r for r in selection.evaluation_rows if r.get("is_selected")), {}
+                )
+                best_checkpoint_info = {
+                    "checkpoint": selection.selected_checkpoint.name,
+                    "timesteps": selected_row.get("timesteps"),
+                    "val_score": selection.best_val_score,
+                }
             if callback is not None:
-                callback.eval_rows.append({"timesteps": total_timesteps, **final_val_metrics})
-            # Copy best_model when final validation completes cleanly (single-eval smoke case).
-            if not (ckpt_dir / "best_model.zip").exists() and final_ckpt.exists():
-                import shutil
-
-                shutil.copy2(final_ckpt, ckpt_dir / "best_model.zip")
+                callback.eval_rows.extend(selection.evaluation_rows)
+                if selection.best_val_score is not None:
+                    callback.best_val_score = selection.best_val_score
+        elif final_ckpt.exists():
+            _atomic_copy_file(final_ckpt, ckpt_dir / "best_model.zip")
     except Exception as exc:
         status = "failed"
         error_message = f"{type(exc).__name__}: {exc}"
@@ -209,7 +465,10 @@ def train_ppo_run(
             "total_timesteps": total_timesteps,
             "elapsed_seconds": elapsed_s,
             "num_training_episodes": len(callback.episode_rows) if callback else 0,
+            "best_checkpoint": best_checkpoint_info,
+            "best_validation_metrics": best_val_metrics,
             "final_validation_metrics": final_val_metrics,
+            "checkpoint_evaluations": checkpoint_evaluations,
         }
         atomic_write_text(run_dir / "training_summary.json", json.dumps(summary, indent=2))
 
@@ -224,6 +483,12 @@ def train_ppo_run(
             f"- **Traffic Density**: `{config.env.traffic_density}`",
             f"- **Training Episodes Completed**: `{summary['num_training_episodes']}`",
             f"- **Validation Seeds (disjoint from train/test)**: `{config.env.val_seeds}`",
+            f"- **Selected Best Checkpoint**: `{best_checkpoint_info}`",
+            "",
+            "## Checkpoint Validation Sweep",
+            "```json",
+            json.dumps(checkpoint_evaluations, indent=2),
+            "```",
             "",
             "## Final Validation Metrics",
             "```json",

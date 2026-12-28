@@ -126,6 +126,10 @@ class OpenDriveLabCallback(BaseCallback):
         self._last_ckpt_step = 0
         self._last_eval_step = 0
 
+    def _on_training_start(self) -> None:
+        self._last_ckpt_step = int(self.num_timesteps)
+        self._last_eval_step = int(self.num_timesteps)
+
     def _on_step(self) -> bool:
         infos = self.locals.get("infos", [])
         for info in infos:
