@@ -7,6 +7,7 @@ All notable changes to OpenDriveLab will be documented in this file.
 ### Added & Changed (Open-Source Release & Colab Runtime Hardening)
 - Updated `notebooks/07_bc_ppo_and_carla_transfer.ipynb` to automatically provision a Python `3.11` `uv` virtual environment (`/content/venv311`) when Colab runs Python `3.13+`, and to write training/evaluation outputs to `/content/runs` before syncing to Google Drive when `MOUNT_DRIVE = True`.
 - Added MIT `LICENSE` and `CITATION.cff`, and polished `README.md` with updated quick-start commands, architecture summary, and pending placeholders for Colab GPU and live CARLA `0.9.16` benchmark results.
+- Added minimal dark-themed Streamlit dashboard (`dashboard/app.py`) with 5 views (`Overview`, `Experiment History`, `Evaluation Comparison`, `Safety Metrics`, `System Diagnostics`) reading real CSV/JSON outputs from `experiments/ppo_runs/` (with empty states when no runs exist), plus optional `[dashboard]` (`streamlit`, `plotly`) extra in `pyproject.toml`.
 
 ## [0.11.0] - 2026-12-28
 

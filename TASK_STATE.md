@@ -144,6 +144,7 @@ Last updated: 2026-12-28 (Open-Source Release Polish & Colab Python 3.11 uv /con
 | :--- | :--- | :--- |
 | Colab Notebook 07 Python `3.11` `uv` venv & `/content/runs` sync (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`) | Complete & Validated | Uses `/content/venv311` (`uv venv --python 3.11`) automatically on Python `3.13+` runtimes, writes runs to `/content/runs` before syncing to Drive (`sync_runs_to_drive()`), and passes `nbformat 4.5` + Python AST validation |
 | Open-source release files (`README.md`, `LICENSE`, `CITATION.cff`) | Complete | Added MIT `LICENSE`, `CITATION.cff` (`1.2.0`), and polished `README.md` with pending Colab/CARLA result placeholders |
+| Dark-themed Streamlit dashboard (`dashboard/app.py`, `pyproject.toml`) | Complete & Verified | Added `[dashboard]` extra (`streamlit`, `plotly`) and 5-tab dark UI (`Overview`, `Experiment History`, `Evaluation Comparison`, `Safety Metrics`, `System Diagnostics`) reading real `experiments/ppo_runs/` CSV/JSONs with empty states; `ruff check`, `py_compile`, and import checks passed |
 
 ## Upcoming Phases (Not Started / Runtime Execution)
 - **Colab GPU BC+PPO Execution**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).

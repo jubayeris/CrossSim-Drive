@@ -38,6 +38,10 @@ carla = [
     # CARLA Python API is installed separately to match the target CARLA server version
     # (e.g., Windows RTX 4050 or dedicated GPU instance).
 ]
+dashboard = [
+    "streamlit>=1.38.0",
+    "plotly>=5.24.0",
+]
 
 [project.scripts]
 opendrivelab-diag = "opendrivelab.core.diagnostics:main"
