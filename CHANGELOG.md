@@ -2,6 +2,12 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.12.0] - 2026-12-28
+
+### Added & Changed (Open-Source Release & Colab Runtime Hardening)
+- Updated `notebooks/07_bc_ppo_and_carla_transfer.ipynb` to automatically provision a Python `3.11` `uv` virtual environment (`/content/venv311`) when Colab runs Python `3.13+`, and to write training/evaluation outputs to `/content/runs` before syncing to Google Drive when `MOUNT_DRIVE = True`.
+- Added MIT `LICENSE` and `CITATION.cff`, and polished `README.md` with updated quick-start commands, architecture summary, and pending placeholders for Colab GPU and live CARLA `0.9.16` benchmark results.
+
 ## [0.11.0] - 2026-12-28
 
 ### Fixed & Added (Hardening Phase 3: CARLA Alignment & Live Sync Hardening)

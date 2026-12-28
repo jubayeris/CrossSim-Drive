@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use CrossSim-Drive (OpenDriveLab) in your research, please cite it using the metadata below."
+type: software
+title: "CrossSim-Drive (OpenDriveLab): Reproducible Cross-Simulator Autonomous Driving RL & Evaluation Framework"
+version: "0.1.0"
+date-released: "2026-12-28"
+license: MIT
+repository-code: "https://github.com/jubayeris/CrossSim-Drive"
+authors:
+  - name: "OpenDriveLab Maintainers"
+keywords:
+  - autonomous driving
+  - reinforcement learning
+  - behavior cloning
+  - sim-to-sim transfer
+  - metadrive
+  - carla

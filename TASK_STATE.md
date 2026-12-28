@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-28 (Hardening Phase 3: CARLA obs[1] Alignment, Traffic Manager Sync & LiDAR Queue Barrier)
+Last updated: 2026-12-28 (Open-Source Release Polish & Colab Python 3.11 uv /content/runs Sync)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -138,6 +138,12 @@ Last updated: 2026-12-28 (Hardening Phase 3: CARLA obs[1] Alignment, Traffic Man
 | `obs[1]` (`heading_err`) alignment (`src/opendrivelab/adapters/carla_adapter.py`) | Complete & Tested | `map_carla_to_compact_obs()` now uses `math.sin(ego.heading_error_rad)` to match MetaDrive's `(raw[2] - 0.5) * 2.0 == sin(heading_err)` convention |
 | Traffic Manager sync & `queue.Queue` LiDAR barrier (`src/opendrivelab/adapters/carla_transfer_backends.py`) | Complete & Tested | `LiveCarlaBackend` enables `tm.set_synchronous_mode(True)` (passed to NPC `set_autopilot(True, tm_port)` and disabled on `close()`) and replaces `_latest_lidar_ranges` with a frame-filtered `queue.Queue` barrier (`_drain_lidar_queue()`, `_wait_for_lidar_frame()`) |
 | Unit tests & verification (`tests/test_carla_adapter.py`) | Complete & Tested | Added `test_map_carla_obs_heading_error_uses_sin_convention` and `test_live_carla_backend_tm_sync_and_lidar_queue_barrier`; Ruff 0 errors, Mypy 0 issues (`38` files), `pytest -q` **76/76 passed** |
+
+## Open-Source Release & Colab Runtime Hardening (2026-12-28)
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| Colab Notebook 07 Python `3.11` `uv` venv & `/content/runs` sync (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`) | Complete & Validated | Uses `/content/venv311` (`uv venv --python 3.11`) automatically on Python `3.13+` runtimes, writes runs to `/content/runs` before syncing to Drive (`sync_runs_to_drive()`), and passes `nbformat 4.5` + Python AST validation |
+| Open-source release files (`README.md`, `LICENSE`, `CITATION.cff`) | Complete | Added MIT `LICENSE`, `CITATION.cff` (`1.2.0`), and polished `README.md` with pending Colab/CARLA result placeholders |
 
 ## Upcoming Phases (Not Started / Runtime Execution)
 - **Colab GPU BC+PPO Execution**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).
