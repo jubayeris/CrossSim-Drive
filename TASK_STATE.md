@@ -1,6 +1,6 @@
 # OpenDriveLab Task State
 
-Last updated: 2026-12-28 (Open-Source Release Polish & Colab Python 3.11 uv /content/runs Sync)
+Last updated: 2026-12-28 (Verified 100k BC+PPO Colab T4 GPU Results)
 
 ## Status Legend
 - **Complete**: Implemented and verified with passing automated checks.
@@ -146,6 +146,13 @@ Last updated: 2026-12-28 (Open-Source Release Polish & Colab Python 3.11 uv /con
 | Open-source release files (`README.md`, `LICENSE`, `CITATION.cff`) | Complete | Added MIT `LICENSE`, `CITATION.cff` (`1.2.0`), and polished `README.md` with pending Colab/CARLA result placeholders |
 | Dark-themed Streamlit dashboard (`dashboard/app.py`, `pyproject.toml`) | Complete & Verified | Added `[dashboard]` extra (`streamlit`, `plotly`) and 5-tab dark UI (`Overview`, `Experiment History`, `Evaluation Comparison`, `Safety Metrics`, `System Diagnostics`) reading real `experiments/ppo_runs/` CSV/JSONs with empty states; `ruff check`, `py_compile`, and import checks passed |
 
+## Colab GPU BC+PPO Results (2026-12-28)
+| Item | Status | Notes |
+| :--- | :--- | :--- |
+| Training run (`bc_ppo_metadrive_20261228T190642Z_a0637c`) | Complete | `50` expert demos / `26,721` transitions; BC best epoch `26` val MSE `0.000347`; transfer max abs diff `1.19e-7`; `100,000` PPO steps on Colab T4 CUDA in `1004.5 s` |
+| Checkpoint sweep (val seeds `200..204`) | Complete | Selected `ppo_step_40000.zip` (`val_score=1.0273`, route completion `82.7%`, arrival `80%`, collision `20%`, off-road `0%`, min valid TTC `2.54 s`) |
+| Unseen-seed MetaDrive evaluation (`seeds 0..19`, `d=0.05/0.10/0.20`) | Complete | `d=0.05`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `18/20` arr / `1` col (rew `360.19`), `safety_aware_pid` `18/20` arr / `1` col (rew `360.13`), `bc_ppo` `10/20` arr / `4` col (rew `277.20`); `d=0.10`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `18/20` arr / `1` col (rew `365.59`), `safety_aware_pid` `18/20` arr / `1` col (rew `365.47`), `bc_ppo` `12/20` arr / `4` col (rew `304.54`); `d=0.20`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `14/20` arr / `2` col (rew `312.52`), `safety_aware_pid` `14/20` arr / `2` col (rew `315.52`), `bc_ppo` `7/20` arr / `10` col (rew `231.90`) |
+| Dynamic safety scenarios (`cut_in_v2`, `lane_merge_v2`, `sudden_obstacle`) | Complete | Both PID baselines (`rule_based_pid`, `safety_aware_pid`) safe (`0` col, `0` off-road) on all `3/3`; `bc_ppo` collided on all `3/3` (`min_ttc 0.059–0.141 s`) |
+
 ## Upcoming Phases (Not Started / Runtime Execution)
-- **Colab GPU BC+PPO Execution**: Execute `scripts/train_bc_ppo.py` (`50` expert episodes -> `30` BC epochs -> `100,000` PPO fine-tune steps with automatic post-hoc validation sweep) on Google Colab GPU and evaluate `checkpoints/best_model.zip` on unseen seeds `0..19` + dynamic scenarios (`notebooks/07_bc_ppo_and_carla_transfer.ipynb`).
-- **Live CARLA 0.9.16 Server Transfer**: Execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).
+- **Live CARLA 0.9.16 Server Transfer**: *Pending* — execute `scripts/eval_carla_transfer.py` against a live CARLA `0.9.16` server on Windows RTX 4050 (`Python 3.11`).

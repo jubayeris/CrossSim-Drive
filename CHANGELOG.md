@@ -2,6 +2,17 @@
 
 All notable changes to OpenDriveLab will be documented in this file.
 
+## [0.13.0] - 2026-12-28
+
+### Documented (100k BC+PPO Colab T4 GPU Evaluation Results)
+- Recorded run `bc_ppo_metadrive_20261228T190642Z_a0637c` (`50` expert demos / `26,721` transitions; BC best epoch `26`, val MSE `0.000347`, transfer max abs diff `1.19e-7`; `100,000` PPO steps on Colab T4 CUDA in `1004.5 s`).
+- Validation sweep (`seeds 200..204`): selected `ppo_step_40000.zip` (`val_score=1.0273`, route completion `82.7%`, arrival `80%`, collision `20%`, off-road `0%`, min valid TTC `2.54 s`).
+- Unseen test evaluation (`seeds 0..19`):
+  - `d=0.05`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `18/20` arr / `1` col (rew `360.19`), `safety_aware_pid` `18/20` arr / `1` col (rew `360.13`), `bc_ppo` `10/20` arr / `4` col (rew `277.20`).
+  - `d=0.10`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `18/20` arr / `1` col (rew `365.59`), `safety_aware_pid` `18/20` arr / `1` col (rew `365.47`), `bc_ppo` `12/20` arr / `4` col (rew `304.54`).
+  - `d=0.20`: `random` `0/20` arr (rew `6.85`), `rule_based_pid` `14/20` arr / `2` col (rew `312.52`), `safety_aware_pid` `14/20` arr / `2` col (rew `315.52`), `bc_ppo` `7/20` arr / `10` col (rew `231.90`).
+- Dynamic scenarios (`cut_in_v2`, `lane_merge_v2`, `sudden_obstacle`): both PID baselines safe (`0` col, `0` off-road); `bc_ppo` collided on all `3/3` (`min_ttc 0.059–0.141 s`). Live CARLA `0.9.16` server transfer remains *Pending*.
+
 ## [0.12.0] - 2026-12-28
 
 ### Added & Changed (Open-Source Release & Colab Runtime Hardening)
