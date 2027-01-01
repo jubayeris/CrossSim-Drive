@@ -3,6 +3,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](pyproject.toml)
 
+> **TL;DR Finding:** On MetaDrive unseen test seeds (`0..19`, traffic density `d=0.10`), **BC warm-start + 100k-step PPO** (`ppo_step_40000.zip`) improves arrival rate from **`0%` (`0/20`)** for pure 300k-step PPO-from-scratch (and `0/20` random, `6.85` reward) to **`60%` (`12/20`, `304.54` reward)** while cutting collisions from **`70%` (`14/20`) to `20%` (`4/20`)** (and reaching **`80%` arrival / `82.7%` route completion / `0%` off-road** on disjoint validation seeds `200..204`). Honestly, the hand-crafted **`SafetyAwarePIDAgent`** baseline still leads on both unseen seeds (**`90%` / `18/20` arrivals, `5%` collisions, `365.47` reward**) and adversarial dynamic scenarios (`0/3` vs. `3/3` collisions for `bc_ppo`), pinpointing braking-margin generalization as the remaining RL bottleneck.
+
 **CrossSim-Drive** (`opendrivelab`) is a reproducible autonomous driving simulation, reinforcement learning (RL), safety validation, and cross-simulator zero-shot transfer framework. It trains compact **36-dimensional** policies in **MetaDrive** using Behavior Cloning (BC) warm-start + PPO fine-tuning and transfers them zero-shot to **CARLA 0.9.16** via a unified right-handed observation and control adapter.
 
 ## Key Capabilities
@@ -11,6 +13,13 @@
 - **Safety-Aware Baselines & Diagnostics**: Rule-based `SafetyAwarePIDAgent`, mock/MetaDrive benchmarks, and dynamic safety scenarios (`cut_in_v2`, `lane_merge_v2`, `sudden_obstacle`).
 - **BC Warm-Start + PPO Pipeline**: Disjoint seed splits (`100..149` train, `200..204` validation, `0..19` unseen test), supervised BC pretraining (`train_bc_ppo.py`), and sequential single-engine post-hoc validation checkpoint sweeping (`select_best_checkpoint.py`) ranked by safety-weighted `val_score`.
 - **CARLA 0.9.16 Cross-Simulator Adapter**: Left-handed to right-handed coordinate conversion, deterministic `--mock` CPU contract verification, and synchronous `LiveCarlaBackend` with Traffic Manager sync (`tm.set_synchronous_mode(True)`) and a `queue.Queue` LiDAR barrier.
+
+## Engineering Decisions
+
+- **Diagnosing & fixing RL reward-hacking (off-road shortcut):** Phase 4A revealed that asymmetric penalties (`collision_penalty = -20.0` vs. `off_road_penalty = -15.0`) plus strong per-step TTC/following penalties caused `ppo_safety_aware` to exit the road early (`20/20` off-road at `d=0.10`, `p_holm = 0.0371`). Equalizing termination penalties (`-20.0` each), raising `lane_keeping_weight` (`0.08 → 0.25`) and `progress_weight` (`1.0 → 1.5`), and adding BC warm-start with exact SB3 `ActorCriticPolicy` weight transfer (`max abs diff = 1.19e-7`) eliminated the off-road collapse (`0%` off-road on validation).
+- **Disjoint seed isolation & single-engine post-hoc checkpoint selection:** Strictly separates training (`100..149`), validation (`200..204`), and unseen test (`0..19`) seeds across BC demos and PPO rollouts. Because MetaDrive allows only one active Panda3D engine per process, `train_ppo_run()` closes `train_env` first and sequentially sweeps `ppo_step_*.zip` + `final_model.zip` in a clean `val_env`, selecting `best_model.zip` via safety-weighted `val_score` (`route_completion + 0.5 * arrival_rate - 1.0 * collision_rate`).
+- **Invariant 36-dim sim-to-sim adapter & live CARLA synchronization:** `CarlaGymAdapter` bridges Unreal's left-handed frame (`+Y` right, CW yaw, CW LiDAR) to MetaDrive's right-handed contract (`+Y` left, CCW yaw, 12 CCW front-180° LiDAR sectors), aligns `obs[1]` via `sin(heading_err)` to match `(raw[2] - 0.5) * 2.0`, uses an explicit `ttc_valid_flag` so missing TTC never aliases `0.0 s`, and replaces race-prone shared state in `LiveCarlaBackend` with `tm.set_synchronous_mode(True)` and a frame-filtered `queue.Queue` LiDAR barrier.
+- **Honest evaluation discipline & decoupled CI packaging:** Independent safety auditing caught and fixed an `emergency_brake_count` double-count bug and added Wilson 95% CIs, exact McNemar tests, and Holm-Bonferroni corrections (`76` passing tests, Ruff `0` errors, Mypy `0` issues across `38` files), while lazy exports and optional `[rl]`/`[metadrive]` extras let lightweight CPU CI verify contracts without GPU simulators.
 
 ## Architecture
 
